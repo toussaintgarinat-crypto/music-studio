@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Readsic — OST adaptative</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Readsic <small>prototype A · bande originale à la volée</small></h1>
+  <div class="controls">
+    <button id="start">▶ Lancer l'audio</button>
+    <button id="auto" disabled>Lecture auto : off</button>
+    <button id="rec" class="ghost" disabled>● Enregistrer</button>
+    <label>Vitesse <input id="wpm" type="range" min="80" max="400" value="200"> <span id="wpmv">200</span> mpm</label>
+    <label>Volume <input id="vol" type="range" min="0" max="100" value="70"></label>
+  </div>
+</header>
+
+<main>
+  <div class="col">
+    <section id="storyboard" class="card" hidden>
+      <h2>Storyboard musical <span id="sb-sub" class="muted"></span></h2>
+      <svg id="sb-svg" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Courbe de tension planifiée"></svg>
+      <div id="sb-legend" class="legend"></div>
+    </section>
+    <section id="compare" class="card" hidden>
+      <h2>Comparaison mots-clés / LLM <span id="cmp-model" class="muted"></span></h2>
+      <div id="cmp-summary" class="cmp-grid"></div>
+      <svg id="cmp-svg" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="Tension : mots-clés et LLM superposés"></svg>
+      <div class="legend"><span><i style="background:#e0a84a"></i>mots-clés</span><span><i style="background:#5aa9e6"></i>LLM</span></div>
+      <h2 style="margin-top:12px">Désaccords <label class="muted"><input type="checkbox" id="cmp-all"> tout afficher</label></h2>
+      <div id="cmp-verdict" class="muted"></div>
+      <div class="cmp-actions">
+        <button id="cmp-export" class="ghost">Exporter les votes (JSON)</button>
+        <button id="cmp-tune" class="ghost">Suggérer des mots pour les lexiques</button>
+        <label class="muted">support min <input type="number" id="cmp-minsup" value="2" min="1" max="5"></label>
+      </div>
+      <div id="cmp-tuning" hidden></div>
+      <table id="cmp-table"></table>
+    </section>
+    <section id="reader" aria-label="Texte"></section>
+  </div>
+  <aside>
+    <div class="card">
+      <h2>Analyse &amp; mode</h2>
+      <label class="row">Source
+        <select id="source"><option value="lex">Mots-clés (local)</option><option value="llm" disabled>LLM (serveur)</option></select>
+      </label>
+      <div id="llm-status" class="muted">—</div>
+      <label class="row">Analyse importée <input type="file" id="import" accept=".json,application/json"></label>
+      <label class="row">Personnages <input type="text" id="extra-chars" placeholder="loup, chien" size="14"></label>
+      <label class="row">Mode
+        <select id="mode"><option value="live">1 · Temps réel</option><option value="cinema" disabled>2 · Cinématographique</option></select>
+      </label>
+      <button id="compose" class="ghost">Composer (analyse globale)</button>
+      <button id="atelier" class="ghost" disabled>🎼 Ouvrir dans Atelier modal</button>
+      <button id="compare-btn" class="ghost" disabled>Comparer mots-clés / LLM</button>
+      <div id="compose-status" class="muted"></div>
+    </div>
+    <div class="card" id="chars-card" hidden>
+      <h2>Leitmotifs</h2>
+      <ul id="chars" class="muted"></ul>
+      <div id="flash" class="muted">—</div>
+    </div>
+    <div class="card">
+      <h2>Lieu courant</h2>
+      <div id="place" class="place">—</div>
+      <div id="valence" class="muted">—</div>
+    </div>
+    <div class="card">
+      <h2>Tonalité &amp; mode</h2>
+      <div id="theory">—</div>
+      <h2 style="margin-top:10px">Dernière modulation</h2>
+      <div id="move" class="muted">—</div>
+    </div>
+    <div class="card">
+      <h2>Analyse (fenêtre de 5 phrases)</h2>
+      <div class="meter"><span>Tension</span><div><i id="m-tension"></i></div></div>
+      <div class="meter"><span>Mouvement</span><div><i id="m-move"></i></div></div>
+    </div>
+    <div class="card">
+      <h2>Mémoire des lieux</h2>
+      <ul id="memory" class="muted"></ul>
+      <button id="clear" class="ghost">Effacer la mémoire</button>
+    </div>
+    <div class="card">
+      <h2>Votre texte</h2>
+      <textarea id="custom" rows="5" placeholder="Collez un texte (lieux reconnus : marécage, taverne, forêt, cité, mer, château, grotte)…"></textarea>
+      <button id="load" class="ghost">Charger ce texte</button>
+    </div>
+  </aside>
+</main>
+<div id="resume" hidden></div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

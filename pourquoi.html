@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f1419">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<title>Pourquoi Atelier modal ?</title>
+<style>
+:root{--bg:#0f1419;--sf:#18202a;--bd:#2c3947;--tx:#e8eef4;--mu:#93a1b0;--ac:#7aa2ff;--root:#f5b13d}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 16px 56px}
+h1{font-size:28px;line-height:1.2;margin:0 0 10px}
+.lead{color:var(--mu);font-size:18px;margin:0 0 26px}
+.cta{display:inline-block;background:var(--ac);color:#0b1220;font-weight:700;text-decoration:none;border-radius:10px;padding:11px 18px}
+.grid{display:grid;gap:12px;margin:26px 0}
+@media(min-width:640px){.grid{grid-template-columns:1fr 1fr}}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:16px}
+.card h2{font-size:17px;margin:0 0 6px}
+.card h2 span{color:var(--root);margin-right:6px}
+.card p{margin:0;color:var(--mu);font-size:15px}
+.back{display:inline-block;margin-bottom:18px;color:var(--mu);text-decoration:none;font-size:14px}
+footer{margin-top:30px;color:var(--mu);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="index.html">← Retour à l'application</a>
+<h1>Pourquoi Atelier modal ?</h1>
+<p class="lead">Un atelier de solfège et d'improvisation pour piano et guitare, qui se range dans ta poche, marche sans internet et garde tes morceaux chez toi.</p>
+<a class="cta" href="index.html">Ouvrir l'application</a>
+
+<div class="grid">
+<section class="card"><h2><span>🔒</span>Confidentialité</h2>
+<p>Tes morceaux, playlists et partitions restent sur ton appareil. Aucun compte, aucune publicité, aucun suivi. Seules deux fonctions optionnelles sortent de l'appareil, et seulement quand tu les lances : l'analyse d'une photo (avec ta propre clé d'API : OpenRouter, OpenAI, Google, OpenCode Go…) et la sauvegarde Google Drive (limitée aux fichiers créés par l'application).</p></section>
+
+<section class="card"><h2><span>✈️</span>Hors ligne</h2>
+<p>Une fois ouverte, l'application fonctionne sans connexion, son compris : les sons sont synthétisés directement dans l'appareil. Elle s'installe sur l'écran d'accueil du téléphone, de la tablette ou de l'ordinateur.</p></section>
+
+<section class="card"><h2><span>🎚️</span>Transposition</h2>
+<p>Les accords sont écrits en degrés, pas en notes fixes : un morceau change de tonalité d'un clic. Chaque section peut même avoir sa propre tonalité (modulation), et une playlist se lit dans la tonalité de ton choix.</p></section>
+
+<section class="card"><h2><span>🎹🎸</span>Piano et guitare</h2>
+<p>Les gammes, les modes et les accords s'affichent sur un clavier, sur un manche, ou sur les deux en vue « Duo ». Notation Do Ré Mi, C D E ou en degrés, selon ce que tu lis le plus facilement.</p></section>
+
+<section class="card"><h2><span>📄</span>Export PDF</h2>
+<p>Transforme un morceau en partition imprimable : accords, thème et tonalité de chaque section. Tu peux aussi exporter une partie par instrument, avec les accords, pour chaque musicien du groupe.</p></section>
+
+<section class="card"><h2><span>🥁</span>Un orchestre qui t'accompagne</h2>
+<p>Une basse, un piano et une batterie jouent ta grille en direct, dans huit styles. Boucle sur les mesures qui te résistent, tour des 12 tonalités, tempo qui monte à chaque chorus. Tu peux aussi importer tes grilles iReal Pro.</p></section>
+
+<section class="card"><h2><span>📲</span>Partage par QR code</h2>
+<p>Montre un QR code ou envoie un lien : l'autre personne reçoit le morceau directement dans son application, sans compte ni fichier à échanger.</p></section>
+</div>
+
+<p>Et aussi : modes et gammes avec conseils d'improvisation, grilles d'accords à jouer en boucle, écriture de mélodies sur portée avec plusieurs voix, analyse d'une grille d'accords depuis une photo, et sauvegarde en ZIP.</p>
+
+<footer>Atelier modal — solfège &amp; improvisation. Logiciel libre sous licence <a href="https://www.gnu.org/licenses/agpl-3.0.html" style="color:var(--ac)">GNU AGPL v3</a> : <a href="https://github.com/toussaintgarinat-crypto/atelier-modal" style="color:var(--ac)">code source</a>. L'orchestre utilise le moteur d'<a href="https://github.com/canbmaj7/openstand" style="color:var(--ac)">OpenStand</a> et le synthétiseur <a href="https://github.com/spessasus/spessasynth_lib" style="color:var(--ac)">SpessaSynth</a>.</footer>
+</main>
+<script src="i18n-en.js"></script>
+<script src="i18n-es.js"></script>
+<script src="i18n.js"></script>
+</body>
+</html>

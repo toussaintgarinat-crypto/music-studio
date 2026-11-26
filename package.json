@@ -1,0 +1,18 @@
+{
+  "name": "music-studio",
+  "version": "0.1.0",
+  "description": "Un texte en entrée, un morceau en sortie : analyse (mots-clés ou LLM), storyboard musical, partition, lecture, export PDF — atelier-modal + readsic réunis.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node readsic/test/analyzer.test.mjs && node readsic/test/storyboard.test.mjs && node readsic/test/server.test.mjs && node readsic/test/compare.test.mjs && node readsic/test/tuning.test.mjs && node readsic/test/synth.test.mjs && node readsic/test/lyrics.test.mjs && node test/music-studio.test.mjs",
+    "score": "node readsic/scripts/text-to-score.mjs"
+  },
+  "license": "AGPL-3.0-or-later",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.6.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}
