@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { splitSentences, analyzeWindow } from '../readsic/src/analyzer.js';
 import { buildStoryboard } from '../readsic/src/storyboard.js';
 import { buildSongEntry, encodeSong, atelierLink } from '../readsic/src/score-export.js';
+import { LlmScores } from '../readsic/src/llm-analyzer.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const text = readFileSync(path.join(root, 'readsic/examples/le-loup-et-le-chien.txt'), 'utf8');
@@ -30,5 +31,13 @@ assert.ok(Array.isArray(decoded[9]) && decoded[9].length === song.sections.lengt
 
 const link = atelierLink({ song, tonic }, 'https://exemple.app/');
 assert.ok(link.startsWith('https://exemple.app/#m='), 'lien de partage');
+
+const fakeSend = async (body) => ({
+  provider: 'fake', model: 'fake',
+  results: body.sentences.map((_, i) => ({ i, tension: 0.5, valence: 'neutre', movement: 0.5, place: null })),
+});
+const ls = new LlmScores(['Le loup dort.', 'Le chien veille.'], { send: fakeSend });
+assert.equal(await ls.completeAll(), true, 'analyse LLM directe (send injecté, ex. clé navigateur)');
+assert.equal(ls.done, 2, 'toutes les phrases scorées via send');
 
 console.log(`OK music-studio : ${sentences.length} phrases, ${sb.chapters.length} chapitres, ${song.sections.length} sections, ${bars} mesures, lien ${link.length} car.`);

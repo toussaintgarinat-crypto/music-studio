@@ -17,9 +17,11 @@ npm test           # tests readsic + test de bout en bout texte → morceau → 
 
 Sans serveur (fichier `index.html` ouvert directement) : tout fonctionne hors ligne, l'analyse se fait par mots-clés.
 
-## Analyse par LLM — fournisseur au choix (Mistral par défaut recommandé)
+## Analyse par LLM — deux modes, au choix
 
-Le navigateur ne parle qu'à `/api/analyze` ; le serveur (`server.mjs`) porte la clé et choisit le fournisseur (`providers.mjs`) :
+**1. Ta propre clé, directement dans le navigateur (recommandé, par défaut).** Dans l'onglet 📖 Texte → *Réglages LLM*, choisis le mode **Navigateur** et colle ta clé (Mistral par défaut, `https://api.mistral.ai/v1`, modèle `mistral-small-latest`). L'appel part du navigateur vers l'API (CORS autorisée) ; la clé est stockée uniquement dans le `localStorage` de ce navigateur et n'est jamais envoyée ailleurs. **Aucune clé n'est donc requise sur Vercel** : les variables d'environnement Vercel ne sont de toute façon lisibles que côté serveur, jamais par les visiteurs.
+
+**2. Clé côté serveur (optionnel).** Le navigateur ne parle alors qu'à `/api/analyze` ; le serveur (`server.mjs`) porte la clé et choisit le fournisseur (`providers.mjs`) :
 
 | Fournisseur | Lancement |
 |---|---|
@@ -27,6 +29,8 @@ Le navigateur ne parle qu'à `/api/analyze` ; le serveur (`server.mjs`) porte la
 | Anthropic | `ANTHROPIC_API_KEY=… npm start` |
 | OpenAI / compatible | `LLM_PROVIDER=openai LLM_API_KEY=… LLM_MODEL=gpt-4o-mini npm start` |
 | Local (Ollama, LM Studio) | `LLM_PROVIDER=ollama LLM_MODEL=llama3.1 npm start` — aucune clé |
+
+⚠️ En mode serveur, la clé reste secrète (jamais envoyée au navigateur) mais l'endpoint `/api/analyze` est public : n'importe quel visiteur peut l'utiliser et consommer tes crédits. À n'activer que si tu ajoutes une protection (authentification, rate limiting, Vercel Firewall).
 
 L'onglet **Analyse** (lecture de photo de grille) accepte aussi un preset **Mistral** (`pixtral-*`) avec ta propre clé, stockée seulement dans le navigateur.
 
@@ -62,8 +66,9 @@ api/_handler.mjs  -> handler partagé (createHandler de server.mjs, providerFrom
 **Déployer :**
 
 1. Dashboard Vercel → *Add New → Project* → importer le dépôt GitHub `music-studio` → *Deploy* ; **ou** en CLI : `vercel login && vercel link && vercel --prod`.
-2. Variables d'environnement du projet (*Settings → Environment Variables*, Production + Preview) : copier `.env.example`, notamment `LLM_PROVIDER=mistral` + `MISTRAL_API_KEY=…` (CLI : `vercel env add MISTRAL_API_KEY production`).
-3. Sans variable d'env, tout fonctionne quand même : l'analyse se fait en mots-clés locaux et `/api/health` renvoie `llm:false`.
+2. **Aucune variable d'environnement requise** : chaque utilisateur entre sa propre clé LLM dans l'onglet 📖 Texte (mode « Navigateur », clé en localStorage uniquement). Les env Vercel ne sont jamais exposées aux clients.
+3. Optionnel — mode serveur : définir `LLM_PROVIDER=mistral` + `MISTRAL_API_KEY=…` (*Settings → Environment Variables* ; CLI : `vercel env add MISTRAL_API_KEY production`). Attention : `/api/analyze` reste public, protége-le si tu définis une clé serveur.
+4. Sans LLM du tout, tout fonctionne : analyse par mots-clés locaux, `/api/health` renvoie `llm:false`.
 
 `vercel.json` pose les en-têtes (sw.js, manifest, cache immutable pour `vendor/` et `openstand/`) ; `.vercelignore` exclut `node_modules`, `test`, `readsic/scripts` du déploiement.
 

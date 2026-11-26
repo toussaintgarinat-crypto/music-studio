@@ -12,45 +12,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { anthropicProvider, providerFromEnv, ProviderError } from './providers.mjs';
 
+import { VALENCES, PLACE_IDS, SYSTEM, SCHEMA, normalizeResults, extractJson } from './src/llm-prompt.mjs';
+export { VALENCES, PLACE_IDS, SYSTEM, SCHEMA, normalizeResults, extractJson };
+
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-export const VALENCES = ['neutre', 'joyeux', 'festif', 'melancolique', 'menacant', 'tragique', 'onirique', 'exotique', 'angoissant'];
-export const PLACE_IDS = ['marais', 'taverne', 'foret', 'cite', 'mer', 'chateau', 'grotte', 'desert'];
 const MAX_SENTENCES = 16, MAX_CHARS = 12000, MAX_BODY = 64 * 1024;
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.flac': 'audio/flac' };
 const STATIC = /^\/(index\.html|style\.css|src\/[\w.-]+\.js|samples\/manifest\.json|samples\/[\w-]+(?:\.[\w-]+)*\.(?:wav|mp3|ogg|flac))$/;
-
-export const SYSTEM = `Tu annotes un texte narratif, phrase par phrase, pour piloter une bande originale adaptative.
-Pour chaque phrase numérotée, donne :
-- tension : 0 (calme) à 1 (danger / paroxysme dramatique), en tenant compte du contexte et de ce que la phrase laisse présager ;
-- valence : une valeur parmi ${VALENCES.join(', ')} (neutre si aucune ambiance nette ; angoissant = menace extrême ; festif = fête et réjouissance ; onirique = rêve, féerie ; exotique = orient, désert) ;
-- movement : 0 (statique, contemplatif) à 1 (action rapide) ;
-- place : le lieu où se déroule la phrase parmi ${PLACE_IDS.join(', ')}, ou "none" s'il n'est pas explicitement présent dans la phrase ou son contexte immédiat.
-Tiens compte des négations et de l'ironie. Réponds uniquement avec le JSON demandé, avec un élément par phrase, dans l'ordre.`;
-
-export const SCHEMA = {
-  type: 'object',
-  properties: {
-    results: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          i: { type: 'integer' },
-          tension: { type: 'number' },
-          valence: { type: 'string', enum: VALENCES },
-          movement: { type: 'number' },
-          place: { type: 'string', enum: [...PLACE_IDS, 'none'] },
-        },
-        required: ['i', 'tension', 'valence', 'movement', 'place'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['results'],
-  additionalProperties: false,
-};
-
-const clamp = (x) => Math.min(1, Math.max(0, Number.isFinite(x) ? x : 0));
 
 export function validateRequest(body) {
   const s = body?.sentences;
@@ -61,31 +29,7 @@ export function validateRequest(body) {
   return { sentences: s, before };
 }
 
-// Normalise la sortie du modèle : valeurs bornées, énumérations vérifiées, un élément par phrase (null si manquant).
-export function normalizeResults(parsed, count) {
-  const out = new Array(count).fill(null);
-  for (const r of parsed?.results ?? []) {
-    if (!Number.isInteger(r?.i) || r.i < 0 || r.i >= count) continue;
-    out[r.i] = {
-      tension: clamp(r.tension),
-      valence: VALENCES.includes(r.valence) ? r.valence : 'neutre',
-      movement: clamp(r.movement),
-      place: PLACE_IDS.includes(r.place) ? r.place : null,
-    };
-  }
-  return out;
-}
-
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
-
-// Extrait un objet JSON d'une réponse de modèle (tolère blocs ```json et texte autour).
-export function extractJson(text) {
-  const t = String(text ?? '').replace(/```(?:json)?/gi, '');
-  try { return JSON.parse(t); } catch { /* essai suivant */ }
-  const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* illisible */ } }
-  throw new HttpError(502, 'réponse du modèle illisible');
-}
 
 // provider : fournisseur LLM ; `client` (SDK Anthropic déjà construit) conservé comme raccourci.
 export function createApp({ provider = null, client = null, model } = {}) {
@@ -121,7 +65,7 @@ export function createApp({ provider = null, client = null, model } = {}) {
       }
       throw new HttpError(405, 'méthode non autorisée');
     } catch (e) {
-      if (e instanceof HttpError) return json(res, e.status, { error: e.message });
+      if (typeof e?.status === 'number') return json(res, e.status, { error: e.message });
       if (e instanceof ProviderError) return json(res, e.status, { error: e.message });
       if (e?.code === 'ENOENT') return json(res, 404, { error: 'introuvable' });
       console.error(e);

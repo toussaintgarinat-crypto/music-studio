@@ -3,11 +3,44 @@ import { buildStoryboard } from './readsic/src/storyboard.js';
 import { LlmScores, normalizeScores } from './readsic/src/llm-analyzer.js';
 import { buildSongEntry, atelierLink } from './readsic/src/score-export.js';
 import { keyInfo } from './readsic/src/places.js';
+import { SYSTEM, SCHEMA, normalizeResults, extractJson } from './readsic/src/llm-prompt.mjs';
 
 const $ = id => document.getElementById(id);
 
 let sentences = [], sb = null, llm = null, entry = null, llmInfo = { llm: false };
 const state = { source: 'kw', wpm: 170, chars: '', busy: false, msg: '' };
+
+const LLM_KEY = 'musicstudio.llm';
+let llmCfg = Object.assign(
+  { mode: 'direct', key: '', model: 'mistral-small-latest', base: 'https://api.mistral.ai/v1' },
+  (() => { try { return JSON.parse(localStorage.getItem(LLM_KEY) ?? '{}'); } catch { return {}; } })(),
+);
+const saveLlm = () => { try { localStorage.setItem(LLM_KEY, JSON.stringify(llmCfg)); } catch { /* quota */ } };
+
+async function directSend(body) {
+  const sys = SYSTEM + '\n\nRéponds avec un unique objet JSON conforme à ce schéma, sans texte autour :\n' + JSON.stringify(SCHEMA);
+  const user = (body.before?.length ? `Contexte (déjà lu) :\n${body.before.join(' ')}\n\n` : '') +
+    `Phrases à annoter :\n${body.sentences.map((t, i) => `${i}. ${t}`).join('\n')}`;
+  const base = (llmCfg.base || 'https://api.mistral.ai/v1').replace(/\/+$/, '');
+  const call = (withFormat) => fetch(base + '/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + llmCfg.key.trim() },
+    body: JSON.stringify({
+      model: llmCfg.model || 'mistral-small-latest', temperature: 0,
+      messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
+      ...(withFormat ? { response_format: { type: 'json_object' } } : {}),
+    }),
+  });
+  let r = await call(true);
+  if (r.status === 400) r = await call(false);
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 || r.status === 403) throw new Error('clé API invalide ou accès refusé');
+  if (r.status === 429) throw new Error('limite de débit atteinte, réessayez');
+  if (!r.ok) throw new Error(d.error?.message ?? `erreur fournisseur (${r.status})`);
+  const text = d.choices?.[0]?.message?.content;
+  if (typeof text !== 'string') throw new Error('réponse du modèle illisible');
+  return { provider: 'mistral (navigateur)', model: llmCfg.model, results: normalizeResults(extractJson(text), body.sentences.length) };
+}
 
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -16,7 +49,7 @@ async function refreshHealth() {
   const sel = $('tx-source');
   if (sel) {
     const opt = sel.querySelector('option[value="llm"]');
-    if (opt) { opt.disabled = !llmInfo.llm; opt.textContent = llmInfo.llm ? `LLM (${llmInfo.provider}${llmInfo.model ? ' · ' + llmInfo.model : ''})` : 'LLM (serveur sans clé — voir README)'; }
+    if (opt) { opt.disabled = !llmInfo.llm && !(llmCfg.mode === 'direct' && llmCfg.key.trim()); opt.textContent = llmInfo.llm ? `LLM (${llmInfo.provider}${llmInfo.model ? ' · ' + llmInfo.model : ''})` : (llmCfg.key ? 'LLM (ta clé, navigateur)' : 'LLM (règle une clé ci-dessous)'); }
   }
 }
 
@@ -34,7 +67,13 @@ async function analyze() {
   sentences = splitSentences(text);
   state.chars = $('tx-chars').value.split(',').map(s => s.trim()).filter(Boolean);
   if (state.source === 'llm') {
-    llm = new LlmScores(sentences, {});
+    const direct = llmCfg.mode === 'direct' && llmCfg.key.trim();
+    if (direct) {
+      llm = new LlmScores(sentences, { send: directSend });
+    } else {
+      if (!llmInfo.llm) state.msg = 'Pas de clé côté serveur (Vercel sans env) — mets ta propre clé en mode « Navigateur », ou passe en mots-clés.';
+      llm = new LlmScores(sentences, {});
+    }
     const ok = await llm.completeAll();
     if (!ok) { state.msg = 'LLM indisponible (' + (llm.error ?? 'erreur') + ') — repli sur les mots-clés.'; llm = null; }
   } else if (state.source === 'import' && state.importList) {
@@ -94,7 +133,24 @@ function renderTexte() {
       <button class="btn sm sec" data-act="tx-file">📂 Fichier d’analyse…</button>
       <button class="btn" data-act="tx-analyze" ${state.busy ? 'disabled' : ''}>Analyser</button>
     </div>
-    <div class="muted" id="tx-msg" style="margin-top:6px">${esc(state.msg || (llmInfo.llm ? `LLM prêt : ${llmInfo.provider} / ${llmInfo.model}` : 'Mode mots-clés (local). Lance « npm start » avec une clé pour activer le LLM.'))}</div>
+    <details style="margin-top:8px">
+      <summary>Réglages LLM</summary>
+      <div class="tr" style="margin-top:6px;flex-wrap:wrap">
+        <select id="tx-llmmode" class="nm">
+          <option value="direct" ${llmCfg.mode === 'direct' ? 'selected' : ''}>Navigateur — ta propre clé (Mistral, stockée seulement dans ce navigateur)</option>
+          <option value="server" ${llmCfg.mode === 'server' ? 'selected' : ''}>Serveur — clé en variable d’environnement Vercel (jamais exposée au navigateur, mais l’endpoint est public)</option>
+        </select>
+      </div>
+      <div class="tr" style="margin-top:6px;flex-wrap:wrap">
+        <input class="nm" id="tx-llmkey" type="password" autocomplete="off" placeholder="Clé API (ex. Mistral)" value="${esc(llmCfg.key)}" style="flex:1;min-width:200px">
+        <input class="nm" id="tx-llmmodel" placeholder="Modèle (mistral-small-latest)" value="${esc(llmCfg.model)}" style="width:180px">
+      </div>
+      <div class="tr" style="margin-top:6px">
+        <input class="nm" id="tx-llmbase" placeholder="https://api.mistral.ai/v1" value="${esc(llmCfg.base)}" style="flex:1">
+      </div>
+      <div class="muted" style="margin-top:6px">En mode « Navigateur », la clé n’est envoyée qu’à l’API que tu indiques (CORS autorisée) et reste dans ce navigateur (localStorage). Aucune clé n’est requise sur Vercel.</div>
+    </details>
+    <div class="muted" id="tx-msg" style="margin-top:6px">${esc(state.msg || (llmInfo.llm ? `LLM serveur prêt : ${llmInfo.provider} / ${llmInfo.model}` : llmCfg.key ? 'LLM navigateur prêt (ta clé).' : 'Mode mots-clés (local). Règle une clé LLM ci-dessus pour l’analyse sémantique.'))}</div>
   </div>
   ${sb ? `<div class="card"><h2>Storyboard musical</h2>
     <div class="muted">${sentences.length} phrases · ${sb.chapters.length} chapitre(s) · tonalité du morceau : <b>${esc(tonic || '—')}</b></div>
@@ -130,6 +186,11 @@ document.addEventListener('click', ev => {
     state.wpm = Number($('tx-wpm').value) || 170;
     state.charsRaw = $('tx-chars').value;
     state.source = $('tx-source').value;
+    llmCfg.mode = $('tx-llmmode')?.value ?? llmCfg.mode;
+    llmCfg.key = $('tx-llmkey')?.value ?? '';
+    llmCfg.model = $('tx-llmmodel')?.value || 'mistral-small-latest';
+    llmCfg.base = $('tx-llmbase')?.value || 'https://api.mistral.ai/v1';
+    saveLlm();
     analyze();
   } else if (act === 'tx-generate') {
     state.text = $('tx-text').value;

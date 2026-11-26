@@ -20,10 +20,11 @@ export function normalizeScores(list, n) {
 }
 
 export class LlmScores {
-  constructor(sentences, { onUpdate = () => {} } = {}) {
+  constructor(sentences, { onUpdate = () => {}, send = null } = {}) {
     this.sentences = sentences;
     this.scores = new Array(sentences.length).fill(null);
     this.onUpdate = onUpdate;
+    this.send = send;
     this.cursor = 0;
     this.running = false;
     this.error = null;
@@ -68,9 +69,14 @@ export class LlmScores {
     try {
       for (let start = this.nextChunkStart(); start >= 0; start = this.nextChunkStart()) {
         const body = { sentences: this.sentences.slice(start, start + CHUNK), before: this.sentences.slice(Math.max(0, start - 3), start) };
-        const r = await fetch('/api/analyze', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-        const data = await r.json();
-        if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
+        const data = this.send
+          ? await this.send(body)
+          : await (async () => {
+              const r = await fetch('/api/analyze', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+              const d = await r.json();
+              if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+              return d;
+            })();
         data.results.forEach((x, k) => { if (x) this.scores[start + k] = x; });
         // un lot où rien n'est revenu : on le marque pour ne pas boucler
         if (!this.scores.slice(start, start + CHUNK).some(Boolean)) throw new Error('lot sans résultat');
