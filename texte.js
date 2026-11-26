@@ -10,11 +10,24 @@ const $ = id => document.getElementById(id);
 let sentences = [], sb = null, llm = null, entry = null, llmInfo = { llm: false };
 const state = { source: 'kw', wpm: 170, chars: '', busy: false, msg: '' };
 
+const LLM_PROVIDERS = [
+  { id: 'mistral', name: 'Mistral', base: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', keyPh: 'Clé Mistral (console.mistral.ai)' },
+  { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini', keyPh: 'Clé OpenAI (sk-…)' },
+  { id: 'openrouter', name: 'OpenRouter (plein de modèles)', base: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash', keyPh: 'Clé OpenRouter (sk-or-…)' },
+  { id: 'groq', name: 'Groq (rapide, gratuit)', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', keyPh: 'Clé Groq' },
+  { id: 'together', name: 'Together AI', base: 'https://api.together.xyz/v1', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', keyPh: 'Clé Together' },
+  { id: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat', keyPh: 'Clé DeepSeek' },
+  { id: 'ollama', name: 'Ollama (local)', base: 'http://localhost:11434/v1', model: 'llama3.1', keyPh: 'Aucune clé requise' },
+  { id: 'lmstudio', name: 'LM Studio (local)', base: 'http://localhost:1234/v1', model: 'ton modèle chargé', keyPh: 'Aucune clé requise' },
+  { id: 'custom', name: 'Autre API compatible OpenAI…', base: '', model: '', keyPh: 'Clé de l’API' },
+];
+
 const LLM_KEY = 'musicstudio.llm';
 let llmCfg = Object.assign(
-  { mode: 'direct', key: '', model: 'mistral-small-latest', base: 'https://api.mistral.ai/v1' },
+  { mode: 'direct', provider: 'mistral', key: '', model: 'mistral-small-latest', base: 'https://api.mistral.ai/v1' },
   (() => { try { return JSON.parse(localStorage.getItem(LLM_KEY) ?? '{}'); } catch { return {}; } })(),
 );
+if (llmCfg.base && !LLM_PROVIDERS.some((p) => p.id !== 'custom' && p.base === llmCfg.base)) llmCfg.provider = 'custom';
 const saveLlm = () => { try { localStorage.setItem(LLM_KEY, JSON.stringify(llmCfg)); } catch { /* quota */ } };
 
 async function directSend(body) {
@@ -142,11 +155,16 @@ function renderTexte() {
         </select>
       </div>
       <div class="tr" style="margin-top:6px;flex-wrap:wrap">
-        <input class="nm" id="tx-llmkey" type="password" autocomplete="off" placeholder="Clé API (ex. Mistral)" value="${esc(llmCfg.key)}" style="flex:1;min-width:200px">
-        <input class="nm" id="tx-llmmodel" placeholder="Modèle (mistral-small-latest)" value="${esc(llmCfg.model)}" style="width:180px">
+        <select id="tx-llmprov" class="nm" style="flex:1;min-width:220px">
+          ${LLM_PROVIDERS.map((p) => `<option value="${p.id}" ${llmCfg.provider === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="tr" style="margin-top:6px;flex-wrap:wrap">
+        <input class="nm" id="tx-llmkey" type="password" autocomplete="off" placeholder="${esc((LLM_PROVIDERS.find((p) => p.id === llmCfg.provider) ?? {}).keyPh ?? 'Clé API')}" value="${esc(llmCfg.key)}" style="flex:1;min-width:200px">
+        <input class="nm" id="tx-llmmodel" placeholder="Modèle" value="${esc(llmCfg.model)}" style="width:200px">
       </div>
       <div class="tr" style="margin-top:6px">
-        <input class="nm" id="tx-llmbase" placeholder="https://api.mistral.ai/v1" value="${esc(llmCfg.base)}" style="flex:1">
+        <input class="nm" id="tx-llmbase" placeholder="https://api.…/v1" value="${esc(llmCfg.base)}" style="flex:1">
       </div>
       <div class="muted" style="margin-top:6px">En mode « Navigateur », la clé n’est envoyée qu’à l’API que tu indiques (CORS autorisée) et reste dans ce navigateur (localStorage). Aucune clé n’est requise sur Vercel.</div>
     </details>
@@ -187,6 +205,7 @@ document.addEventListener('click', ev => {
     state.charsRaw = $('tx-chars').value;
     state.source = $('tx-source').value;
     llmCfg.mode = $('tx-llmmode')?.value ?? llmCfg.mode;
+    llmCfg.provider = $('tx-llmprov')?.value ?? llmCfg.provider;
     llmCfg.key = $('tx-llmkey')?.value ?? '';
     llmCfg.model = $('tx-llmmodel')?.value || 'mistral-small-latest';
     llmCfg.base = $('tx-llmbase')?.value || 'https://api.mistral.ai/v1';
@@ -207,6 +226,18 @@ document.addEventListener('click', ev => {
 });
 
 document.addEventListener('change', ev => {
+  if (ev.target.id === 'tx-llmprov') {
+    const p = LLM_PROVIDERS.find((x) => x.id === ev.target.value);
+    llmCfg.provider = ev.target.value;
+    if (p && p.id !== 'custom') {
+      llmCfg.base = p.base; llmCfg.model = p.model;
+      const b = $('tx-llmbase'), m = $('tx-llmmodel'), k = $('tx-llmkey');
+      if (b) b.value = p.base;
+      if (m) m.value = p.model;
+      if (k) k.placeholder = p.keyPh;
+    }
+    saveLlm();
+  }
   if (ev.target.id === 'tx-file' && ev.target.files[0]) {
     ev.target.files[0].text().then(txt => {
       try {
