@@ -42,15 +42,30 @@ node readsic/scripts/text-to-score.mjs readsic/examples/le-loup-et-le-chien.txt 
 ```
 index.html, app.js, melody.js, …   interface atelier-modal (portées, lecture, PDF, partage)
 texte.js                           onglet « 📖 Texte » : texte → storyboard → morceau → onglet Morceaux
-server.mjs, providers.mjs          serveur local : statique + /api/analyze + /api/health
+server.mjs, providers.mjs          handler local : statique + /api/analyze + /api/health (createHandler réutilisé par Vercel)
+api/                               fonctions serverless Vercel (analyze, health, _handler partagé)
 readsic/                           moteur readsic (src/, test/, scripts/, examples/) — modules ES purs
-test/music-studio.test.mjs         smoke : exemple → morceau → lien #m= valide
-vercel.json                        en-têtes d'hébergement statique
+test/                              smoke : exemple → morceau → lien #m= valide + handler api
+vercel.json, .vercelignore, .env.example   config déploiement Vercel
 ```
 
-## Déploiement Vercel (prévu)
+## Déploiement Vercel (prêt)
 
-Le site est 100 % statique ; seule l'analyse LLM a besoin d'un backend. Sur Vercel : héberger les fichiers statiques et exposer `api/analyze.mjs` + `api/health.mjs` (fonctions serverless Node qui réutilisent `createApp`/`providerFromEnv`), avec `MISTRAL_API_KEY` (ou autre fournisseur) en variable d'environnement du projet. Sans variable d'env, l'app fonctionne en mots-clés.
+Le site est 100 % statique (servi tel quel par Vercel) ; seule l'analyse LLM passe par deux fonctions serverless Node :
+
+```
+api/analyze.mjs   -> POST /api/analyze   (maxDuration 60 s)
+api/health.mjs    -> GET  /api/health
+api/_handler.mjs  -> handler partagé (createHandler de server.mjs, providerFromEnv)
+```
+
+**Déployer :**
+
+1. Dashboard Vercel → *Add New → Project* → importer le dépôt GitHub `music-studio` → *Deploy* ; **ou** en CLI : `vercel login && vercel link && vercel --prod`.
+2. Variables d'environnement du projet (*Settings → Environment Variables*, Production + Preview) : copier `.env.example`, notamment `LLM_PROVIDER=mistral` + `MISTRAL_API_KEY=…` (CLI : `vercel env add MISTRAL_API_KEY production`).
+3. Sans variable d'env, tout fonctionne quand même : l'analyse se fait en mots-clés locaux et `/api/health` renvoie `llm:false`.
+
+`vercel.json` pose les en-têtes (sw.js, manifest, cache immutable pour `vendor/` et `openstand/`) ; `.vercelignore` exclut `node_modules`, `test`, `readsic/scripts` du déploiement.
 
 ## Licences
 

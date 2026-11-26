@@ -5,14 +5,11 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node readsic/test/analyzer.test.mjs && node readsic/test/storyboard.test.mjs && node readsic/test/server.test.mjs && node readsic/test/compare.test.mjs && node readsic/test/tuning.test.mjs && node readsic/test/synth.test.mjs && node readsic/test/lyrics.test.mjs && node test/music-studio.test.mjs",
+    "test": "node readsic/test/analyzer.test.mjs && node readsic/test/storyboard.test.mjs && node readsic/test/server.test.mjs && node readsic/test/compare.test.mjs && node readsic/test/tuning.test.mjs && node readsic/test/synth.test.mjs && node readsic/test/lyrics.test.mjs && node test/music-studio.test.mjs && node test/vercel-api.test.mjs",
     "score": "node readsic/scripts/text-to-score.mjs"
   },
   "license": "AGPL-3.0-or-later",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0"
-  },
-  "devDependencies": {
-    "playwright-core": "^1.65.1"
   }
 }

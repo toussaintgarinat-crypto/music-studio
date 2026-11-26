@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { providerFromEnv, ProviderError } from './providers.mjs';
+import { providerFromEnv } from './providers.mjs';
 import { SYSTEM, SCHEMA, validateRequest, normalizeResults, extractJson } from './readsic/server.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -14,11 +14,11 @@ const MIME = {
   '.md': 'text/markdown; charset=utf-8', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
   '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.sf3': 'application/octet-stream',
 };
-const BLOCK = /^\/(node_modules|\.git|readsic\/(test|scripts)|server\.mjs|providers\.mjs|package(-lock)?\.json|test)(\/|$)/;
+const BLOCK = /^\/(node_modules|\.git|api|readsic\/(test|scripts)|server\.mjs|providers\.mjs|package(-lock)?\.json|test)(\/|$)/;
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-export function createApp({ provider = null } = {}) {
+export function createHandler({ provider = null } = {}) {
   provider ??= providerFromEnv();
 
   async function analyze(body) {
@@ -31,7 +31,7 @@ export function createApp({ provider = null } = {}) {
 
   const json = (res, status, obj) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
 
-  return http.createServer(async (req, res) => {
+  return async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
       if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { llm: provider.available(), provider: provider.name, model: provider.model ?? null });
@@ -53,13 +53,16 @@ export function createApp({ provider = null } = {}) {
       }
       throw new HttpError(405, 'méthode non autorisée');
     } catch (e) {
-      if (e instanceof HttpError) return json(res, e.status, { error: e.message });
-      if (e instanceof ProviderError) return json(res, e.status, { error: e.message });
+      if (typeof e?.status === 'number') return json(res, e.status, { error: e.message });
       if (e?.code === 'ENOENT') return json(res, 404, { error: 'introuvable' });
       console.error(e);
       return json(res, 500, { error: 'erreur interne' });
     }
-  });
+  };
+}
+
+export function createApp(opts = {}) {
+  return http.createServer(createHandler(opts));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
