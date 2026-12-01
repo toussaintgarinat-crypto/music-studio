@@ -273,7 +273,7 @@ bars:[mkChord(0,"maj"),mkChord(9,"m"),mkChord(5,"maj"),mkChord(7,"maj")]}]
 }),esc=e=>String(e).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;"),lsGet=e=>{try{
 return JSON.parse(localStorage.getItem(e))}catch(e){return null}},lsSet=(e,t)=>{try{return localStorage.setItem(e,JSON.stringify(t)),!0
 }catch(e){return!1}},validSong=e=>e&&Array.isArray(e.sections)&&e.sections.length&&e.sections.every(e=>e&&Array.isArray(e.bars))
-;S.song=newSong(),S.sel={si:0,bi:0},S.tri=!1,S.diag=!0,S.pick={s:0,q:"maj"},S.msg="";{const e=lsGet("atelier-modal-current")
+;S.song=Object.assign(newSong(),{cs:!1}),S.sel={si:0,bi:0},S.tri=!1,S.diag=!0,S.pick={s:0,q:"maj"},S.msg="";{const e=lsGet("atelier-modal-current")
 ;if(e&&validSong(e.song)&&(S.song=Object.assign(newSong(),e.song),e.tonic)){const t=TON.find(t=>t.l===e.tonic[0]&&t.a===e.tonic[1])
 ;t&&(S.tonic=t,S.dict=t)}}function persist(){lsSet("atelier-modal-current",{song:S.song,tonic:[S.tonic.l,S.tonic.a]})}const chordAt=(e,t)=>{
 const n=S.song.sections[e];return n&&n.bars[t]||null},selChord=()=>chordAt(S.sel.si,S.sel.bi);function diaChords(){
@@ -466,7 +466,7 @@ tonic:[S.tonic.l,S.tonic.a]
 renderPicker();break}case"sload":{const e=document.getElementById("savesel").value,t=lsGet("atelier-modal-songs")||{}
 ;e&&t[e]&&validSong(t[e].song)&&loadSongObj(t[e]);break}case"sdel":{
 const e=document.getElementById("savesel").value,t=lsGet("atelier-modal-songs")||{};e&&(delete t[e],lsSet("atelier-modal-songs",t),
-S.msg="Supprimé.",renderSong(),renderPicker());break}case"snew":stopSong(),S.song=newSong(),S.sel={si:0,bi:0},S.msg="",songChanged(!1);break
+S.msg="Supprimé.",renderSong(),renderPicker());break}case"snew":stopSong(),S.song=Object.assign(newSong(),{cs:!1}),S.sel={si:0,bi:0},S.msg="",songChanged(!1);break
 ;case"scopy":{const e=document.getElementById("exp");e.select();try{navigator.clipboard.writeText(e.value).then(()=>{
 document.getElementById("smsg").textContent="Copié."}).catch(()=>{
 document.getElementById("smsg").textContent="Sélectionné : copie-le avec ton clavier."})}catch(e){

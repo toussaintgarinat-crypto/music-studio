@@ -86,7 +86,9 @@ let LINE = "#8b98a5", INK = "#e8eef4", GOLD = "#f5b13d", CHORD = "#cdd8ff";     
    sw / fw = position la plus basse des dièses / bémols à la clé */
 const CLEFS = { sol: { n: "Sol", bot: 30, base: 60, sw: 3, fw: 1 }, fa: { n: "Fa", bot: 18, base: 36, sw: 1, fw: 0 },
   ut3: { n: "Ut 3 (alto)", bot: 24, base: 48, sw: 2, fw: 0 }, ut4: { n: "Ut 4 (ténor)", bot: 22, base: 48, sw: 0, fw: 0 } };
-const MAXST = 4;
+const MAXST = 12;                                                                  // façon partition d'orchestre
+const clefForIns = n => /basse|bass|violoncelle|cello|trombone|tuba|contrebasse/i.test(n) ? "fa" : /^alto$|viola/i.test(n) ? "ut3" : "sol";
+const shortIns = n => { n = (n || "").trim(); return n.length > 10 ? n.slice(0, 9) + "…" : n; };
 const vOf = (sec, k) => k > 0 && sec.st && sec.st[k - 1] ? sec.st[k - 1] : sec;          // portée k : 0 = principale (la section), puis sec.st[k-1]
 const clefOf = v => (v && CLEFS[v.clef] ? v.clef : "sol");
 const nStaves = sec => 1 + (sec.st ? sec.st.length : 0);
@@ -241,6 +243,7 @@ function staffSvg(si, k, print, rowSel) {
     for (let i = 0; i < 5; i++) g += `<line x1="4" x2="${X0 + PER * BW}" y1="${y0 + 40 + 8 * i}" y2="${y0 + 40 + 8 * i}" stroke="${LINE}"/>`;
     g += `<line x1="4" x2="4" y1="${y0 + 40}" y2="${y0 + 72}" stroke="${LINE}" stroke-width="1.5"/>`;
     g += clefSvg(clef, y0);
+    if (nStaves(sec) > 1 || (v.ins || "").trim()) g += `<text x="4" y="${y0 + 33}" font-size="9" font-weight="700" fill="${GOLD}">${esc(shortIns(insName(sec, k || 0)))}</text>`;
     for (let i = 0; i < nk; i++) g += `<text x="${34 + i * 7}" y="${yOf(y0, sigPos(clef, i, f > 0)) + 5}" font-size="15" fill="${INK}" text-anchor="middle">${f > 0 ? "♯" : "♭"}</text>`;
     for (let k = 0; k < PER; k++) {
       const b = r * PER + k; if (b >= nb) break;
@@ -502,7 +505,7 @@ function themeInner(si, was) {
     return `<div class="tr" style="margin-top:6px"><button class="chip sm ${act ? "on2" : ""}" data-act="mel-st" data-si="${si}" data-v="${k}" title="Écrire sur cette portée">Portée ${k + 1}${act ? " ✎" : ""}</button>
       <select data-act="mel-clef" data-si="${si}" data-v="${k}" title="Changer la clé de cette portée">${Object.keys(CLEFS).map(c => `<option value="${c}" ${clefOf(v) === c ? "selected" : ""}>Clé de ${CLEFS[c].n}</option>`).join("")}</select>
       <input type="text" class="ins" list="ins-list" data-act="ins-name" data-si="${si}" data-v="${k}" value="${esc(v.ins || "")}" placeholder="Instrument (${k === 0 ? "Thème" : "Portée " + (k + 1)})" maxlength="24" size="16" aria-label="Instrument de la portée ${k + 1}" title="Nom de l'instrument qui joue cette portée (sert à exporter sa partie seule)">
-      ${k > 0 ? `<button class="chip sm" data-act="mel-delst" data-si="${si}" data-v="${k}">Supprimer</button>` : ""}</div>`;
+      ${nst > 1 ? `<button class="chip sm" data-act="mel-delst" data-si="${si}" data-v="${k}">Supprimer</button>` : ""}</div>`;
   }).join("");
   const nrows = Math.ceil(sec.bars.length / perRow());                 // système par système : toutes les portées de la ligne r, puis ses accords
   const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === false ? "" : `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>`}${Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join("")}</div>`).join("")}</div>`;
@@ -515,7 +518,7 @@ function themeInner(si, was) {
      <div class="tr" style="margin-top:6px"><button class="btn sm sec" data-act="mel-addrow" data-si="${si}">+ 2 mesures</button>
       <button class="btn sm sec" data-act="delbar" data-si="${si}" title="Retire la dernière mesure">− mesure</button><span class="muted">${sec.bars.length} mesures</span></div>
      ${cutHtml(si, sec)}
-     <div class="tr" style="margin-top:6px">${nst < MAXST ? `<button class="btn sm sec" data-act="mel-addst" data-si="${si}">+ Ajouter une portée</button>` : ""}
+     <div class="tr" style="margin-top:6px">${nst < MAXST ? `<select id="addins${si}" aria-label="Instrument de la nouvelle portée">${INS_PRESETS.filter(n => n !== "Thème").map(n => `<option>${esc(n)}</option>`).join("")}</select><button class="btn sm sec" data-act="mel-addst" data-si="${si}">+ Ajouter une portée</button>` : ""}
       <span class="muted">Clic droit (ou appui long) sur une note : la retirer.</span></div>
      ${ed ? propsHtml(si) : ""}
      <details ${open ? "open" : ""}><summary>Écrire le thème en texte (portée 1)</summary>
@@ -590,12 +593,18 @@ document.addEventListener("click", ev => {
   if (act === "mel-st") { if (S.song.sections[si]) { ED.si = si; ED.v = +t.dataset.v; ED.collapsed = false; ED.base = CLEFS[clefOf(vOf(S.song.sections[si], ED.v))].base; refresh(); } return; }
   if (act === "mel-addst") {
     const s0 = S.song.sections[si]; if (!s0 || nStaves(s0) >= MAXST) return;
-    const last = clefOf(vOf(s0, nStaves(s0) - 1)), c = last === "sol" ? "fa" : "sol";
-    (s0.st = s0.st || []).push({ clef: c }); ED.si = si; ED.v = nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh(); return;
+    const sel = $("addins" + si), ins = sel ? sel.value : "", c = clefForIns(ins), o = { ins };
+    if (c !== "sol") o.clef = c;
+    (s0.st = s0.st || []).push(o); ED.si = si; ED.v = nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh(); return;
   }
   if (act === "mel-delst") {
-    const s0 = S.song.sections[si], k = +t.dataset.v; if (!s0 || !s0.st || k < 1) return;
-    s0.st.splice(k - 1, 1); if (!s0.st.length) delete s0.st;
+    const s0 = S.song.sections[si], k = +t.dataset.v; if (!s0 || !s0.st || k < 0) return;
+    if (k === 0) {                                                    // supprimer la portée principale : la suivante prend sa place
+      const nx = s0.st.shift();
+      delete s0.mel; delete s0.clef; delete s0.ins;
+      if (nx.mel) s0.mel = nx.mel; if (nx.clef) s0.clef = nx.clef; if (nx.ins) s0.ins = nx.ins;
+    } else s0.st.splice(k - 1, 1);
+    if (!s0.st.length) delete s0.st;
     if (ED.si === si && ED.v >= nStaves(s0)) ED.v = 0; persist(); refresh(); return;
   }
   if (act === "mel-stack") { ED.stack = !ED.stack; refresh(); return; }
