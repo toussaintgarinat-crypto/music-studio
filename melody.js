@@ -618,9 +618,13 @@ document.addEventListener("click", ev => {
     const s0 = S.song.sections[si]; if (!s0 || nStaves(s0) >= MAXST) return;
     const sel = $("addins" + si), ins = sel ? sel.value : "", c = clefForIns(ins), o = { ins };
     if (c !== "sol") o.clef = c;
-    (s0.st = s0.st || []).push(o);
-    if (/^piano$/i.test(ins) && nStaves(s0) < MAXST) s0.st.push({ ins, clef: "fa" });      // le piano s'écrit en grande portée : Sol au-dessus, Fa en dessous
-    ED.si = si; ED.v = nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh();
+    const piano = /^piano$/i.test(ins), blank = !(s0.mel && s0.mel.length) && !(s0.ins || "").trim() && clefOf(s0) === "sol";
+    if (piano && blank) { s0.ins = ins; (s0.st = s0.st || []).push({ ins, clef: "fa" }); }   // le piano = deux portées : la portée de départ (vide) devient la clé de Sol, on ajoute la clé de Fa
+    else {
+      (s0.st = s0.st || []).push(o);
+      if (piano && nStaves(s0) < MAXST) s0.st.push({ ins, clef: "fa" });                   // sinon : Sol puis Fa à la suite
+    }
+    ED.si = si; ED.v = piano && blank ? 0 : nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh();
     const nb = document.querySelector(`.themecard[data-si="${si}"] [data-act="mel-st"][data-v="${ED.v}"]`); if (nb && nb.scrollIntoView) nb.scrollIntoView({ block: "nearest" });
     return;
   }
