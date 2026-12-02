@@ -74,7 +74,8 @@ function setZoom(n) { zi = Math.max(0, Math.min(ZOOMS.length - 1, n)); try { loc
 /* ---------- éditeur : portée + clavier à l'écran ---------- */
 /* Position = pulsation absolue dans la section (mesure × pulsations par mesure + pulsation). Saisie en « écrasement » :
    une note posée remplace ce qui occupait sa durée, puis le curseur avance. */
-const ED = { si: -1, v: 0, grew: false, stack: false, pos: 0, dur: 2, acc: "auto", base: 60, click: "note", stAcc: "", collapsed: false, fp: null };
+const ED = { si: -1, v: 0, grew: false, stack: false, pos: 0, dur: 2, acc: "auto", base: 60, click: "note", stAcc: "", collapsed: false, fp: null,
+  mode: "both", stOpen: false, keysOpen: false, capture: null, addIns: "Basse", addFill: true, fillRole: 0, fillLen: "beat", fillAll: false, msg: "" };
 const K_KB = "atelier-modal-kbpos";
 try { const v = JSON.parse(localStorage.getItem(K_KB)); if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) ED.fp = v; } catch (x) { }
 const DURS = [[1, "Croche"], [2, "Noire"], [3, "Noire ·"], [4, "Blanche"], [6, "Blanche ·"], [8, "Ronde"]], GLY = [8, 6, 4, 3, 2, 1];
@@ -378,11 +379,118 @@ function keyboardSvg(si) {
   }
   return `<svg viewBox="0 0 ${wi * 22} 92" style="width:100%;height:auto;display:block;touch-action:manipulation" role="group" aria-label="Clavier">${w}${b}</svg>`;
 }
+/* ---------- raccourcis clavier personnalisables ---------- */
+const K_KEYS = "atelier-modal-keys";
+const KEYDEF = { croche: "c", noire: "n", noireP: "N", blanche: "b", blancheP: "B", ronde: "r", silence: "s", back: "Backspace", left: "ArrowLeft", right: "ArrowRight", octUp: "ArrowUp", octDown: "ArrowDown", sharp: "d", flat: "f" };
+const KEYLAB = { croche: "Croche", noire: "Noire", noireP: "Noire pointée", blanche: "Blanche", blancheP: "Blanche pointée", ronde: "Ronde", silence: "Silence", back: "Effacer la note avant", left: "Curseur ←", right: "Curseur →", octUp: "Octave +", octDown: "Octave −", sharp: "♯ sur la prochaine note", flat: "♭ sur la prochaine note" };
+const DURKEY = { croche: 1, noire: 2, noireP: 3, blanche: 4, blancheP: 6, ronde: 8 }, KDUR = { 1: "croche", 2: "noire", 3: "noireP", 4: "blanche", 6: "blancheP", 8: "ronde" };
+const KEYS = Object.assign({}, KEYDEF);
+try { Object.assign(KEYS, JSON.parse(localStorage.getItem(K_KEYS) || "{}")); } catch (x) { }
+const saveKeys = () => { try { localStorage.setItem(K_KEYS, JSON.stringify(KEYS)); } catch (x) { } };
+const keyName = k => ({ " ": "Espace", Backspace: "⌫", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Enter: "Entrée", Tab: "Tab" }[k] || k);
+
+/* ---------- saisie en deux temps : 1) les hauteurs (chaque note = une croche), 2) le rythme (une durée par note) ---------- */
+const lenFor = () => ED.mode === "pitch" ? 1 : ED.dur;
+function degreeRel(sec, n) {                          // touche 1…7 : degré de la gamme de la tonalité, dans l'octave du clavier
+  const t = secTon(sec), SC = S.song.mode === "min" ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  let A = SC[n] + (ED.stAcc === "#" ? 1 : ED.stAcc === "b" ? -1 : 0);
+  const s2 = mod(A, 12);
+  return { d: n, s: s2, o: Math.round((ED.base - refOf(t)) / 12) + (A - s2) / 12 };
+}
+function snapPos(v) {                                  // le curseur se pose sur le début de la note qu'il touche (ou de la suivante)
+  const list = toAbs(v).sort((x, y) => x.a - y.a); let best = null;
+  list.forEach(x => { if (best === null && (x.a >= ED.pos || x.a + x.n > ED.pos)) best = x.a; });
+  if (best !== null) ED.pos = best;
+}
+function applyRhythm(sec, v, d, rest) {                // donne la durée d à la note sous le curseur, décale la suite, avance
+  const list = toAbs(v), ppb = perBar();
+  const starts = list.map(x => x.a).filter(a => a >= ED.pos).sort((x, y) => x - y);
+  if (!starts.length) return;
+  const a0 = starts[0], grp = list.filter(x => x.a === a0), oldEnd = a0 + Math.max(...grp.map(x => x.n));
+  let delta;
+  if (rest) { delta = d; list.forEach(x => { if (x.a >= a0) x.a += delta; }); ED.pos = a0 + d; }
+  else {
+    delta = (a0 + d) - oldEnd; grp.forEach(x => { x.n = d; }); list.forEach(x => { if (x.a >= oldEnd && x.a !== a0) x.a += delta; });
+  }
+  let total = sec.bars.length * ppb; const need = Math.max(...list.map(x => x.a + x.n));
+  while (total < need && sec.bars.length < 96) { sec.bars.push(null); total += ppb; ED.grew = true; }
+  fromAbs(sec, v, list);
+  if (!rest) { const nx = list.map(x => x.a).filter(a => a > a0).sort((x, y) => x - y)[0]; ED.pos = nx === undefined ? a0 + d : nx; }
+}
+function doDur(sec, v, d) {
+  if (ED.mode === "rhythm") applyRhythm(sec, v, d, false); else ED.dur = d;
+}
+function doNote(sec, v, rel, m) {
+  if (ED.mode === "rhythm") return;
+  tone(m, undefined, .5, .12, "sawtooth"); putNote(sec, v, rel, lenFor()); ED.stAcc = "";
+}
+function doRest(sec, v) { if (ED.mode === "rhythm") applyRhythm(sec, v, ED.dur, true); else putNote(sec, v, null, lenFor()); }
+
+/* ---------- notes liées aux accords : une note de l'accord (fondamentale, tierce, quinte, septième) à chaque mesure ---------- */
+const ROLE_N = ["Fondamentale (1er degré)", "Tierce (3e)", "Quinte (5e)", "Septième (7e)"];
+function fillRole(si, k, role, len, all) {
+  const ppb = perBar(), ref = S.song.sections[si], L = len === "bar" ? ppb : ppb / (S.song.sig === "6/8" ? 2 : ppb / 2);
+  let wrote = 0, skip = 0;
+  (all ? S.song.sections : [ref]).forEach(sec => {
+    if (sec !== ref) ensureStaves(sec, k, ref);
+    if (k >= nStaves(sec)) return;
+    const t = secTon(sec), v = vOf(sec, k), clef = clefOf(v); let list = toAbs(v);
+    sec.bars.forEach((ch, b) => {
+      if (!ch || !CH[ch.q]) return;
+      const iv = CH[ch.q][role]; if (iv === undefined) { skip++; return; }
+      list = clearRange(list, b * ppb, (b + 1) * ppb);
+      const rel = chordNote(t, clef, role, ch, iv); list.push({ a: b * ppb, n: L, d: rel.d, s: rel.s, o: rel.o }); wrote++;
+    });
+    fromAbs(sec, v, list);
+  });
+  return wrote ? `✓ ${wrote} note${wrote > 1 ? "s" : ""} écrite${wrote > 1 ? "s" : ""} (${ROLE_N[role].split(" ")[0].toLowerCase()} de l’accord).${skip ? ` ${skip} mesure${skip > 1 ? "s" : ""} sans ${ROLE_N[role].split(" ")[0].toLowerCase()} dans l’accord.` : ""}` : "Aucune note écrite : place d’abord des accords dans les mesures" + (skip ? " (ou cet accord n’a pas de " + ROLE_N[role].split(" ")[0].toLowerCase() + ")." : ".");
+}
+/* choix d'instrument + notes liées aux accords : le même bloc sert sous les portées et dans le panneau de saisie */
+function addStaffHtml(si) {
+  const o = (arr, cur) => arr.map(([v, n]) => `<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${esc(n)}</option>`).join("");
+  return `<div class="tr addst" style="flex-wrap:wrap;gap:6px;margin-top:8px">
+    <select data-act="mel-opt" data-f="addIns" aria-label="Instrument de la nouvelle portée">${INS_PRESETS.filter(n => n !== "Thème").map(n => `<option ${ED.addIns === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <button class="btn sm" data-act="mel-addst" data-si="${si}">+ Ajouter une portée</button>
+    <label class="muted"><input type="checkbox" data-act="mel-opt" data-f="addFill" ${ED.addFill ? "checked" : ""}> avec une note de l’accord à chaque mesure :</label>
+    <select data-act="mel-opt" data-f="fillRole" aria-label="Degré de l’accord">${o(ROLE_N.map((n, i) => [i, n]), ED.fillRole)}</select>
+    <select data-act="mel-opt" data-f="fillLen" aria-label="Durée">${o([["beat", "au 1er temps"], ["bar", "tenue toute la mesure"]], ED.fillLen)}</select></div>
+   ${ED.msg ? `<div class="muted" style="margin-top:4px">${esc(ED.msg)}</div>` : ""}`;
+}
+function floatStaves(si) {
+  const sec0 = S.song.sections[si], kact = Math.min(ED.v, nStaves(sec0) - 1), v = vOf(sec0, kact), nst = nStaves(sec0);
+  const chips = Array.from({ length: nst }, (_, k) => `<button class="chip sm ${k === kact ? "on2" : ""}" data-act="mel-st" data-si="${si}" data-v="${k}" title="Écrire sur la portée ${k + 1}">${k + 1} · ${esc(shortIns(insName(sec0, k)))}</button>`).join("");
+  const o = (arr, cur) => arr.map(([x, n]) => `<option value="${x}" ${String(cur) === String(x) ? "selected" : ""}>${esc(n)}</option>`).join("");
+  const panel = !ED.stOpen ? "" : `<div style="border:1px solid var(--bd);border-radius:10px;padding:6px;margin-top:6px">
+    <div class="muted">Portée ${kact + 1}</div>
+    <div class="tr" style="flex-wrap:wrap;gap:6px;margin-top:4px">
+     <select data-act="mel-clef" data-si="${si}" data-v="${kact}" aria-label="Clé">${Object.keys(CLEFS).map(c => `<option value="${c}" ${clefOf(v) === c ? "selected" : ""}>Clé de ${CLEFS[c].n}</option>`).join("")}</select>
+     <input type="text" class="ins" list="ins-list" data-act="ins-name" data-si="${si}" data-v="${kact}" value="${esc(v.ins || "")}" placeholder="Instrument" maxlength="24" size="12" aria-label="Instrument de la portée ${kact + 1}">
+     ${nst > 1 ? `<button class="chip sm" data-act="mel-delst" data-si="${si}" data-v="${kact}">Supprimer cette portée</button>` : ""}</div>
+    <div class="tr" style="flex-wrap:wrap;gap:6px;margin-top:6px"><span class="muted">Écrire dans cette portée :</span>
+     <select data-act="mel-opt" data-f="fillRole" aria-label="Degré de l’accord">${o(ROLE_N.map((n, i) => [i, n]), ED.fillRole)}</select>
+     <select data-act="mel-opt" data-f="fillLen">${o([["beat", "au 1er temps"], ["bar", "tenue toute la mesure"]], ED.fillLen)}</select>
+     <label class="muted"><input type="checkbox" data-act="mel-opt" data-f="fillAll" ${ED.fillAll ? "checked" : ""}> toutes les sections</label>
+     <button class="btn sm sec" data-act="mel-fill" data-si="${si}" data-v="${kact}" title="Remplace le contenu de la portée sur les mesures qui ont un accord">Remplir de notes d’accord</button></div>
+    ${nst < MAXST ? addStaffHtml(si) : (ED.msg ? `<div class="muted">${esc(ED.msg)}</div>` : "")}</div>`;
+  return `<div class="tr" style="flex-wrap:wrap;gap:4px;margin-bottom:4px">${chips}<button class="chip sm ${ED.stOpen ? "on2" : ""}" data-act="mel-stpanel" title="Ajouter, supprimer ou régler les portées sans quitter la saisie">⚙ Portées</button></div>${panel}`;
+}
+function keysHtml() {
+  return `<div style="border:1px solid var(--bd);border-radius:10px;padding:6px;margin-top:6px"><div class="muted">Appuie sur une case puis sur la touche voulue. Les touches <b>1</b> à <b>7</b> posent les notes de la gamme (do…si).</div>
+   <div style="display:grid;grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px;align-items:center">${Object.keys(KEYDEF).map(a => `<span>${KEYLAB[a]}</span><button class="chip sm ${ED.capture === a ? "on2" : ""}" data-act="mel-keyset" data-v="${a}">${ED.capture === a ? "appuie…" : esc(keyName(KEYS[a]))}</button>`).join("")}</div>
+   <div class="tr" style="margin-top:6px"><button class="btn sm sec" data-act="mel-keyreset">Rétablir les touches d’origine</button></div></div>`;
+}
+
 function floatBody(si) {
   const sec0 = S.song.sections[si], kact = Math.min(ED.v, nStaves(sec0) - 1);
   const chips = (act, cur, arr) => arr.map(([v, n, tip]) => `<button class="chip sm ${cur === v ? "on2" : ""}" data-act="${act}" data-v="${v}" ${tip ? `title="${tip}"` : ""}>${n}</button>`).join("");
-  return `<div class="muted" style="margin-bottom:4px">Portée ${kact + 1} · clé de ${CLEFS[clefOf(vOf(sec0, kact))].n}</div>
-   <div class="tr" style="flex-wrap:wrap;gap:4px">${DURS.map(([v, n]) => `<button class="chip sm ${ED.dur === v ? "on2" : ""}" data-act="mel-dur" data-v="${v}">${n}</button>`).join("")}</div>
+  const modes = [["both", "Notes + durée", "Chaque note est posée avec la durée choisie"], ["pitch", "1 · Hauteurs d’abord", "Tape les notes à la suite (chacune vaut une croche), sans penser au rythme"], ["rhythm", "2 · Rythme ensuite", "Reprends depuis le début : une durée par note (touches n, c, b…), la suite se décale"]];
+  return `${floatStaves(si)}
+   <div class="muted" style="margin-bottom:4px">Portée ${kact + 1} · clé de ${CLEFS[clefOf(vOf(sec0, kact))].n}</div>
+   <div class="tr" style="flex-wrap:wrap;gap:4px;margin-bottom:6px"><span class="muted">Saisie :</span>${modes.map(([v, n, tip]) => `<button class="chip sm ${ED.mode === v ? "on2" : ""}" data-act="mel-mode" data-v="${v}" title="${tip}">${n}</button>`).join("")}
+    <button class="chip sm ${ED.keysOpen ? "on2" : ""}" data-act="mel-keys" title="Voir et changer les raccourcis clavier">⌨ Raccourcis</button></div>
+   ${ED.keysOpen ? keysHtml() : ""}
+   <div class="muted" style="margin-bottom:4px">${ED.mode === "pitch" ? "Tape les notes (touches 1 à 7 ou clavier ci-dessous) : chacune vaut une croche." : ED.mode === "rhythm" ? "Le curseur doré est sur une note : appuie sur une durée pour la fixer et passer à la suivante." : "Choisis une durée, puis pose les notes (touches 1 à 7 ou clavier)."}</div>
+   <div class="tr" style="flex-wrap:wrap;gap:4px">${DURS.map(([v, n]) => `<button class="chip sm ${ED.dur === v ? "on2" : ""}" data-act="mel-dur" data-v="${v}">${n} <small style="opacity:.65">[${esc(keyName(KEYS[KDUR[v]]))}]</small></button>`).join("")}</div>
    <div class="tr" style="flex-wrap:wrap;gap:4px;margin-top:6px">
     <button class="btn sm sec" data-act="mel-mv" data-v="home" title="Début de la section">⏮</button>
     <button class="btn sm sec" data-act="mel-mv" data-v="-1" title="Reculer d’une croche">◀</button>
@@ -522,7 +630,7 @@ function themeInner(si, was) {
       ${nst > 1 ? `<button class="chip sm" data-act="mel-delst" data-si="${si}" data-v="${k}">Supprimer</button>` : ""}</div>`;
   }).join("");
   const nrows = Math.ceil(sec.bars.length / perRow());                 // système par système : toutes les portées de la ligne r, puis ses accords
-  const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === true ? `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>` : ""}${braced(Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join(""), Array.from({ length: nst }, (_, k) => cropOf(si, k)))}</div>`).join("")}</div>${nst < MAXST ? `<div class="tr" style="margin:8px 0 0"><select id="addins${si}" aria-label="Instrument de la nouvelle portée">${INS_PRESETS.filter(n => n !== "Thème").map(n => `<option>${esc(n)}</option>`).join("")}</select><button class="btn sm" data-act="mel-addst" data-si="${si}">+ Ajouter une portée</button></div>` : ""}`;
+  const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === true ? `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>` : ""}${braced(Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join(""), Array.from({ length: nst }, (_, k) => cropOf(si, k)))}</div>`).join("")}</div>${nst < MAXST ? addStaffHtml(si) : ""}`;
   const open = was === null || was === undefined ? (!has && !ed) : was;
   return `<div class="tr"><b>Thème</b>
       <span class="muted" style="flex:1">${has ? nn + " note" + (nn > 1 ? "s" : "") : "mélodie à ajouter"}</span>
@@ -594,6 +702,7 @@ document.addEventListener("click", ev => {
   const t = ev.target.closest("[data-act]"); if (!t || !/^mel-/.test(t.dataset.act)) return;
   if (Date.now() - lastTouchRm < 800) return;
   const act = t.dataset.act, sec = S.song.sections[ED.si >= 0 ? ED.si : +t.dataset.si], si = +t.dataset.si;
+  if (act === "mel-opt" || act === "mel-clef") return;                 // simples réglages : traités à l'événement « change » (sans reconstruire la page sous le menu ouvert)
   if (act === "mel-pdf") { printScore(); return; }
   if (act === "mel-cs") { if (S.song.cs === true) delete S.song.cs; else S.song.cs = true; persist(); render(); return; }
   if (act === "mel-addrow") {
@@ -616,7 +725,7 @@ document.addEventListener("click", ev => {
   if (act === "mel-st") { if (S.song.sections[si]) { ED.si = si; ED.v = +t.dataset.v; ED.collapsed = false; ED.base = CLEFS[clefOf(vOf(S.song.sections[si], ED.v))].base; refresh(); } return; }
   if (act === "mel-addst") {
     const s0 = S.song.sections[si]; if (!s0 || nStaves(s0) >= MAXST) return;
-    const sel = $("addins" + si), ins = sel ? sel.value : "", c = clefForIns(ins), o = { ins };
+    const ins = ED.addIns, c = clefForIns(ins), o = { ins };
     if (c !== "sol") o.clef = c;
     const piano = /^piano$/i.test(ins), blank = !(s0.mel && s0.mel.length) && !(s0.ins || "").trim() && clefOf(s0) === "sol";
     if (piano && blank) { s0.ins = ins; (s0.st = s0.st || []).push({ ins, clef: "fa" }); }   // le piano = deux portées : la portée de départ (vide) devient la clé de Sol, on ajoute la clé de Fa
@@ -624,7 +733,8 @@ document.addEventListener("click", ev => {
       (s0.st = s0.st || []).push(o);
       if (piano && nStaves(s0) < MAXST) s0.st.push({ ins, clef: "fa" });                   // sinon : Sol puis Fa à la suite
     }
-    ED.si = si; ED.v = piano && blank ? 0 : nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh();
+    ED.si = si; ED.v = piano && blank ? 0 : nStaves(s0) - 1; ED.msg = "";
+    if (ED.addFill && !piano) ED.msg = fillRole(si, nStaves(s0) - 1, ED.fillRole, ED.fillLen, false); ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh();
     const nb = document.querySelector(`.themecard[data-si="${si}"] [data-act="mel-st"][data-v="${ED.v}"]`); if (nb && nb.scrollIntoView) nb.scrollIntoView({ block: "nearest" });
     return;
   }
@@ -645,6 +755,19 @@ document.addEventListener("click", ev => {
   }
   if (act === "mel-close") { ED.si = -1; refresh(); return; }
   if (act === "mel-fold") { ED.collapsed = !ED.collapsed; refresh(); return; }
+  if (act === "mel-stpanel") { ED.stOpen = !ED.stOpen; refresh(); return; }
+  if (act === "mel-keys") { ED.keysOpen = !ED.keysOpen; ED.capture = null; refresh(); return; }
+  if (act === "mel-keyset") { ED.capture = ED.capture === t.dataset.v ? null : t.dataset.v; refresh(); return; }
+  if (act === "mel-keyreset") { Object.assign(KEYS, KEYDEF); saveKeys(); ED.capture = null; refresh(); return; }
+  if (act === "mel-mode") {
+    ED.mode = t.dataset.v; const s1 = S.song.sections[ED.si];
+    if (s1) { if (ED.mode === "rhythm") { ED.pos = 0; snapPos(cv(s1)); } }
+    refresh(); return;
+  }
+  if (act === "mel-fill") {
+    const s1 = S.song.sections[si], k = +t.dataset.v; if (!s1) return;
+    ED.msg = fillRole(si, k, ED.fillRole, ED.fillLen, ED.fillAll); persist(); refresh(); return;
+  }
   if (act === "mel-dock") { ED.fp = null; try { localStorage.removeItem(K_KB); } catch (x) { } refresh(); return; }
   if (act === "mel-clear") { const s = S.song.sections[si]; if (s) { delete s.mel; (s.st || []).forEach(x => delete x.mel); persist(); refresh(); } return; }
   if (act === "mel-apply") {
@@ -661,29 +784,31 @@ document.addEventListener("click", ev => {
   if (act === "mel-pos") {
     ED.pos = +t.dataset.pos;
     if (ED.click === "note") {
-      const r = noteFromClick(ev, t, sec, clefOf(cv(sec)));
-      tone(r.m, undefined, .5, .12, "sawtooth");
-      putNote(sec, cv(sec), r.rel, ED.dur); ED.stAcc = ""; persist();
-    }
+      if (ED.mode === "rhythm") snapPos(cv(sec));
+      else { const r = noteFromClick(ev, t, sec, clefOf(cv(sec))); doNote(sec, cv(sec), r.rel, r.m); persist(); }
+    } else if (ED.mode === "rhythm") snapPos(cv(sec));
   }
   else if (act === "mel-click") ED.click = t.dataset.v;
   else if (act === "mel-sa") ED.stAcc = ED.stAcc === t.dataset.v ? "" : t.dataset.v;
-  else if (act === "mel-dur") ED.dur = +t.dataset.v;
+  else if (act === "mel-dur") { doDur(sec, cv(sec), +t.dataset.v); persist(); }
   else if (act === "mel-mv") ED.pos = t.dataset.v === "home" ? 0 : Math.max(0, Math.min(total, ED.pos + +t.dataset.v));
   else if (act === "mel-acc") ED.acc = { auto: "#", "#": "b", b: "auto" }[ED.acc];
   else if (act === "mel-oct") ED.base = Math.max(36, Math.min(72, ED.base + 12 * +t.dataset.v));
-  else if (act === "mel-rest") { putNote(sec, cv(sec), null, ED.dur); persist(); }
+  else if (act === "mel-rest") { doRest(sec, cv(sec)); persist(); }
   else if (act === "mel-back") { backspace(sec, cv(sec)); persist(); }
   else if (act === "mel-key") {
     const m = +t.dataset.m;
-    tone(m, undefined, .5, .12, "sawtooth");
-    putNote(sec, cv(sec), relOf(secTon(sec), m), ED.dur); persist();
+    doNote(sec, cv(sec), relOf(secTon(sec), m), m); persist();
   }
   if (ED.grew) { ED.grew = false; render(); } else refresh();
 });
 
 document.addEventListener("change", ev => {
-  const t = ev.target; if (!t.dataset || t.dataset.act !== "mel-clef") return;
+  const t = ev.target; if (t.dataset && t.dataset.act === "mel-opt") {
+    const f = t.dataset.f; ED[f] = t.type === "checkbox" ? t.checked : (f === "fillRole" ? +t.value : t.value);
+    if (f === "addIns") ED.msg = ""; refresh(); return;
+  }
+  if (!t.dataset || t.dataset.act !== "mel-clef") return;
   const sec = S.song.sections[+t.dataset.si], k = +t.dataset.v; if (!sec || !CLEFS[t.value]) return;
   const v = vOf(sec, k); if (t.value === "sol") delete v.clef; else v.clef = t.value;
   ED.si = +t.dataset.si; ED.v = k; ED.base = CLEFS[t.value].base; persist(); refresh();
@@ -1002,6 +1127,32 @@ window.__melParts = entry => {                    // instruments d'un morceau en
     return any && out.length > 1 ? out : [];
   } catch (x) { return []; }
 };
+document.addEventListener("keydown", ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const tg = ev.target, tag = tg && tg.tagName; if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (tg && tg.isContentEditable)) return;
+  if (ED.capture) {                                                    // réglage d'un raccourci
+    ev.preventDefault();
+    if (ev.key !== "Escape") { const a = ED.capture; Object.keys(KEYS).forEach(x => { if (KEYS[x] === ev.key && x !== a) KEYS[x] = ""; }); KEYS[a] = ev.key; saveKeys(); }
+    ED.capture = null; refresh(); return;
+  }
+  if (ED.si < 0 || S.tab !== "song") return;
+  const sec = S.song.sections[ED.si]; if (!sec) return;
+  const v = cv(sec), total = sec.bars.length * perBar(), k = ev.key; let did = true;
+  const act = Object.keys(KEYS).find(a => KEYS[a] && KEYS[a] === k);
+  if (/^[1-7]$/.test(k)) { const rel = degreeRel(sec, +k - 1); doNote(sec, v, rel, midiOf(secTon(sec), [0, 0, 0, rel.d, rel.s, rel.o])); }
+  else if (act && DURKEY[act]) doDur(sec, v, DURKEY[act]);
+  else if (act === "silence") doRest(sec, v);
+  else if (act === "back") backspace(sec, v);
+  else if (act === "left") { if (ED.mode === "rhythm") { const l = toAbs(v).map(x => x.a).filter(a => a < ED.pos).sort((x, y) => y - x); ED.pos = l.length ? l[0] : 0; } else ED.pos = Math.max(0, ED.pos - 1); }
+  else if (act === "right") { if (ED.mode === "rhythm") { const l = toAbs(v).map(x => x.a).filter(a => a > ED.pos).sort((x, y) => x - y); if (l.length) ED.pos = l[0]; } else ED.pos = Math.min(total, ED.pos + 1); }
+  else if (act === "octUp") ED.base = Math.min(72, ED.base + 12);
+  else if (act === "octDown") ED.base = Math.max(36, ED.base - 12);
+  else if (act === "sharp") ED.stAcc = ED.stAcc === "#" ? "" : "#";
+  else if (act === "flat") ED.stAcc = ED.stAcc === "b" ? "" : "b";
+  else did = false;
+  if (!did) return;
+  ev.preventDefault(); persist(); if (ED.grew) { ED.grew = false; render(); } else refresh();
+});
 window.__mel = { toText, fromText, midiOf, vOf, chordProps, posOf, ED, printHtml };
 if (S.tab === "song") render();
 })();
