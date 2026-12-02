@@ -192,3 +192,7 @@ kbd{font:inherit;font-size:11px;border:1px solid var(--bd);border-radius:4px;pad
 .exo ol.exs{margin:6px 0 8px 18px;padding:0}.exo ol.exs li{margin:4px 0;font-size:14px}.exo .scroll{overflow-x:auto}.exo th small{font-weight:400;color:var(--mu)}
 
 #panel.gridonly .themecard{display:none}
+details.setfold{margin-top:6px}
+details.setfold>summary,details.bandset>summary{font-size:13px;color:var(--mu);cursor:pointer;padding:4px 0}
+#panel.gridonly .bar svg{display:none}
+#panel.gridonly .bar{min-height:0}

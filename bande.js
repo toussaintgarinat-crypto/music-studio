@@ -171,6 +171,8 @@ function paintProg() { const e = $("band-prog"); if (e) e.textContent = `Chargem
 
 const STYLE_NAMES = { "medium-swing": "Swing moyen", ballad: "Ballade", "jazz-waltz": "Valse jazz", "bossa-nova": "Bossa nova", samba: "Samba", "pop-rock": "Pop rock", funk: "Funk", shuffle: "Shuffle" };
 const KEY_STEPS = [[0, "Rester dans la tonalité"], [5, "Quarte au-dessus à chaque chorus (les 12 tonalités)"], [1, "Demi-ton au-dessus à chaque chorus"], [2, "Ton au-dessus à chaque chorus"], [11, "Demi-ton en dessous à chaque chorus"]];
+let bandOpen = false;                                     // réglages de l'orchestre : repliés par défaut (la carte se redessine, on retient l'état ici)
+document.addEventListener("toggle", ev => { const d = ev.target; if (d && d.classList && d.classList.contains("bandset")) bandOpen = d.open; }, true);
 function cardHtml() {
   const st = Object.entries(STYLE_NAMES).map(([id, n]) => [id, n]);
   return `<h2>🥁 Orchestre</h2>
@@ -179,13 +181,14 @@ function cardHtml() {
     <span class="muted" id="band-status">${E(statusText())}</span></div>
    <div class="muted" id="band-prog">${run.loading ? `Chargement des sons… ${Math.round(run.prog * 100)} %` : ""}</div>
    ${run.msg ? `<div class="muted" style="color:var(--dim)">${E(run.msg)}</div>` : ""}
-   <div class="row"><span class="muted">Style</span><select data-band="style">${opts(st, B.style)}</select>
+   <details class="bandset" ${bandOpen ? "open" : ""}><summary>Réglages de l’orchestre : style, chorus, tonalité, tempo, instruments</summary>
+   <div class="row" style="margin-top:6px"><span class="muted">Style</span><select data-band="style">${opts(st, B.style)}</select>
     <span class="muted">Chorus</span><select data-band="choruses">${opts([1, 2, 3, 4, 6, 8, 12, 16, 24].map(n => [n, n]), B.choruses)}</select></div>
    <div class="row"><span class="muted">Tonalité</span><select data-band="keyStep" style="flex:1">${opts(KEY_STEPS, B.keyStep)}</select></div>
    <div class="row"><span class="muted">Tempo</span><select data-band="ramp">${opts([[0, "constant"], [2, "+2 BPM par chorus"], [5, "+5 BPM par chorus"], [10, "+10 BPM par chorus"]], B.ramp)}</select>
     <span class="muted">Boucle</span><select data-band="loop" style="flex:1">${opts(loopOptions(), run.loop)}</select></div>
    ${mixHtml()}
-   <details><summary>Raccourcis clavier</summary><p><kbd>Espace</kbd> lancer / arrêter · <kbd>↑</kbd> <kbd>↓</kbd> tempo ±5 · <kbd>←</kbd> <kbd>→</kbd> tonalité ± demi-ton · <kbd>L</kbd> supprimer la boucle</p></details>`;
+   <details><summary>Raccourcis clavier</summary><p><kbd>Espace</kbd> lancer / arrêter · <kbd>↑</kbd> <kbd>↓</kbd> tempo ±5 · <kbd>←</kbd> <kbd>→</kbd> tonalité ± demi-ton · <kbd>L</kbd> supprimer la boucle</p></details></details>`;
 }
 function paint() { const c = $("band"); if (c) c.innerHTML = cardHtml(); }
 
@@ -195,7 +198,10 @@ function mount() {
   let c = $("band");
   if (!c) { c = document.createElement("div"); c.id = "band"; c.className = "card"; c.innerHTML = cardHtml(); }
   const first = p.querySelector(":scope > .card");
-  if (first && first.nextSibling !== c) first.after(c); else if (!first && c.parentNode !== p) p.appendChild(c);
+  const secs = S.tab === "song" ? [...p.querySelectorAll(":scope > .card")].filter(x => x.querySelector('[data-act="secname"]')) : [];   // Morceaux : l'orchestre passe sous les sections, le morceau s'affiche d'abord
+  const after = secs.length ? secs[secs.length - 1].nextElementSibling : null;
+  if (after && after !== c) after.after(c);
+  else if (first && first.nextSibling !== c) first.after(c); else if (!first && c.parentNode !== p) p.appendChild(c);
   if (S.tab === "song") mountImport();
 }
 

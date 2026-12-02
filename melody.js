@@ -661,7 +661,7 @@ function refresh() {
 
 function ckHtml() {
   const n = Math.max(...S.song.sections.map(nStaves)), cur = S.song.ck === undefined ? 0 : S.song.ck, sec = S.song.sections[0];
-  if (S.song.cs === true) return "";
+  if (S.song.cs === true || GRIDONLY) return "";
   return `<label class="muted">Accords écrits sur : <select data-act="mel-ck" aria-label="Portée qui porte les accords">${Array.from({ length: n }, (_, k) => `<option value="${k}" ${cur === k ? "selected" : ""}>Portée ${k + 1}${sec && k < nStaves(sec) ? " · " + esc(insName(sec, k)) : ""}</option>`).join("")}<option value="-1" ${cur < 0 ? "selected" : ""}>Aucune</option></select></label>`;
 }
 document.addEventListener("change", ev => {

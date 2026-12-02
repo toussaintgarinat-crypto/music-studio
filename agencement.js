@@ -62,9 +62,29 @@ function fold(card, key) {
   d.addEventListener("toggle", () => { d.open ? opened.add(key) : opened.delete(key); });
 }
 
+/* Carte « Morceau » : on garde le titre, le nom et le bouton de lecture ; tonalité, tempo, accompagnement et sauvegarde passent dans un volet replié. */
+function compactMorceau(p) {
+  const c = [...p.children].find(x => x.classList.contains("card") && !x.querySelector("details.setfold") && (x.querySelector(":scope > h2") || {}).textContent === "Morceau" && x.querySelector('[data-act="sname"]'));
+  if (!c) return;
+  const play = c.querySelector(':scope > .tr [data-act="splay"]'), playRow = play && play.closest(".tr"); if (!playRow) return;
+  const keep = new Set([c.querySelector(":scope > h2"), c.querySelector('[data-act="sname"]'), playRow]);
+  const rest = [...c.children].filter(x => !keep.has(x)); if (!rest.length) return;
+  const d = document.createElement("details"); d.className = "setfold"; d.dataset.fold = "Réglages du morceau"; d.open = opened.has("Réglages du morceau");
+  const s = document.createElement("summary"); s.textContent = "Réglages : tonalité, tempo, accompagnement, sauvegarde"; d.appendChild(s);
+  rest.forEach(x => d.appendChild(x)); c.appendChild(d);
+  d.addEventListener("toggle", () => { d.open ? opened.add("Réglages du morceau") : opened.delete("Réglages du morceau"); });
+}
 function arrange() {
   if (S.tab !== "song") return;
   const p = $("panel"); if (!p) return;
+  compactMorceau(p);
+  /* le morceau d'abord : l'orchestre, « Transposer » et « Envoyer / recevoir » passent sous la dernière section */
+  const secs = [...p.children].filter(c => c.classList.contains("card") && c.querySelector('[data-act="secname"]'));
+  const last = secs[secs.length - 1], addCard = last && last.nextElementSibling;
+  if (addCard) {
+    const moved = [$("band"), ...[...p.children].filter(c => c.dataset && (c.dataset.fold === "Transposer" || c.dataset.fold === "Envoyer / recevoir"))].filter(Boolean);
+    let ref = addCard; moved.forEach(m => { if (m !== ref) { ref.after(m); ref = m; } });
+  }
   [...p.children].forEach(c => {
     if (!c.classList.contains("card")) return;
     const h = c.querySelector(":scope > h2"); if (!h) return;
