@@ -1,4 +1,4 @@
-const V='atelier-modal-v46';
+const V='atelier-modal-v47';
 const FILES=['./','index.html','pourquoi.html','i18n-en.js','i18n-es.js','i18n.js','app.js','analyse.js','qrcode.js','share.js','transpose.js','modul.js','melody.js','partitions.js','sauvegarde.js','agencement.js','bande.js','exercices.js','style.css','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png'];
 /* Cloudflare renvoie 307 pourquoi.html → /pourquoi : une réponse « redirigée » mise en cache puis servie à une navigation est refusée par le navigateur (page blanche / erreur). On la remet à plat. */
 const clean=r=>r.redirected?r.blob().then(b=>new Response(b,{status:200,statusText:'OK',headers:r.headers})):Promise.resolve(r);

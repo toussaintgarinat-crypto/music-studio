@@ -81,6 +81,14 @@ const DURS = [[1, "Croche"], [2, "Noire"], [3, "Noire ·"], [4, "Blanche"], [6, 
 const SHARP_POS = [8, 5, 9, 6, 3, 7, 4], FLAT_POS = [4, 7, 3, 6, 2, 5, 1];       // position des altérations à la clé (0 = ligne du bas)
 const SHARP_L = [3, 0, 4, 1, 5, 2, 6], FLAT_L = [6, 2, 5, 1, 4, 0, 3];
 const BW = 132, ROWH = 108, CHH = 64;
+/* accolade reliant les portées d'un même système (partition d'orchestre / grande portée) */
+const bracePath = (x, y, w, h) => { const X = a => x + w * a / 10, Y = b => y + h * b / 100;
+  return `M${X(10)} ${Y(0)}C${X(4)} ${Y(0)} ${X(5)} ${Y(18)} ${X(5)} ${Y(30)}C${X(5)} ${Y(42)} ${X(3)} ${Y(46)} ${X(0)} ${Y(50)}C${X(3)} ${Y(54)} ${X(5)} ${Y(58)} ${X(5)} ${Y(70)}C${X(5)} ${Y(82)} ${X(4)} ${Y(100)} ${X(10)} ${Y(100)}`; };
+function braced(inner, n) {
+  if (n < 2) return inner;
+  const H = n * ROWH, t = 40 / H * 100, b = ((n - 1) * ROWH + 72) / H * 100;
+  return `<div style="position:relative;padding-left:15px"><svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;left:0;top:${t}%;height:${b - t}%;width:13px;overflow:visible"><path d="${bracePath(0, 0, 10, 100)}" fill="none" stroke="${INK}" stroke-width="1.8" vector-effect="non-scaling-stroke"/><path d="M9.6 0V100" stroke="${INK}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>${inner}</div>`;
+}
 let LINE = "#8b98a5", INK = "#e8eef4", GOLD = "#f5b13d", CHORD = "#cdd8ff";          // couleurs de la portée (clair sur fond sombre ; inversées à l'impression)
 /* clés : bot = rang diatonique (octave×7 + lettre) de la ligne du bas ; base = première touche proposée au clavier ;
    sw / fw = position la plus basse des dièses / bémols à la clé */
@@ -226,7 +234,7 @@ function clefSvg(clef, y0) {
   return `<rect x="6" y="${yc - 16}" width="4" height="32" fill="${INK}"/><rect x="12" y="${yc - 16}" width="1.4" height="32" fill="${INK}"/>
     <path d="M15 ${yc - 16}C28 ${yc - 16} 28 ${yc - 3} 16 ${yc - 1.5}M15 ${yc + 16}C28 ${yc + 16} 28 ${yc + 3} 16 ${yc + 1.5}" ${st} stroke-width="2.4"/>`;
 }
-function staffSvg(si, k, print, rowSel) {
+function staffSvg(si, k, print, rowSel, top) {
   const PER = print ? 4 : perRow();
   const sec = S.song.sections[si], v = vOf(sec, k || 0), clef = clefOf(v), bot = CLEFS[clef].bot, t = secTon(sec), nb = sec.bars.length, ppb = perBar(), total = nb * ppb;
   const f = keyFifths(t), nk = Math.abs(f) <= 7 ? Math.abs(f) : 0, X0 = 40 + nk * 7, W = X0 + PER * BW + 6, rows = Math.ceil(nb / PER);
@@ -249,7 +257,7 @@ function staffSvg(si, k, print, rowSel) {
       const b = r * PER + k; if (b >= nb) break;
       const x0 = X0 + k * BW, c = sec.bars[b];
       g += `<line x1="${x0 + BW}" x2="${x0 + BW}" y1="${y0 + 40}" y2="${y0 + 72}" stroke="${LINE}" stroke-width="${b === nb - 1 ? 2.5 : 1.2}"/>`;
-      if (c && S.song.cs === false) g += `<text x="${x0 + 4}" y="${y0 + 15}" font-size="12" font-weight="700" fill="${CHORD}">${esc(cName(spell(t, c.d, c.s), c.q))}</text>`;
+      if (c && S.song.cs !== true && (top === undefined ? !k : top)) g += `<text x="${x0 + 4}" y="${y0 + 15}" font-size="12" font-weight="700" fill="${CHORD}">${esc(cName(spell(t, c.d, c.s), c.q))}</text>`;
       g += `<text x="${x0 + 3}" y="${y0 + 30}" font-size="8" fill="${LINE}">${b + 1}</text>`;
     }
   }
@@ -325,17 +333,16 @@ function printHtml(part) {
   if (part === "*") return songInstruments().map(p => `<div class="ppart">${printHtml(p)}</div>`).join("");
   const so = S.song, mode = so.mode === "min" ? "mineur" : "majeur";
   const old = [LINE, INK, GOLD, CHORD], hadCs = so.cs; LINE = "#555"; INK = "#000"; GOLD = "#000"; CHORD = "#000";
-  if (part) so.cs = true;                           // une partie séparée garde toujours le chiffrage des accords
   try {
     const secs = so.sections.map((sec, si) => {
       const sh = shiftOf(sec);
       const rows = Math.ceil(sec.bars.length / 4), ks = part ? partStaves(sec, part) : null;
       const tacet = part && !ks.some(k => (vOf(sec, k).mel || []).length);
       const body = part
-        ? Array.from({ length: rows }, (_, r) => `<div class="psys">${chordStaffSvg(si, true, r)}${ks.map(k => staffSvg(si, k, true, r)).join("")}</div>`).join("")
+        ? (ks.length ? Array.from({ length: rows }, (_, r) => `<div class="psys">${so.cs === true ? chordStaffSvg(si, true, r) : ""}${braced(ks.map((k, i) => staffSvg(si, k, true, r, i === 0)).join(""), ks.length)}</div>`).join("") : chordRow(sec))
         : hasMel(sec)
-        ? Array.from({ length: rows }, (_, r) => `<div class="psys">${so.cs === false ? "" : chordStaffSvg(si, true, r)}${Array.from({ length: nStaves(sec) }, (_, k) => staffSvg(si, k, true, r)).join("")}</div>`).join("")
-        : so.cs === false ? chordRow(sec) : Array.from({ length: rows }, (_, r) => `<div class="psys">${chordStaffSvg(si, true, r)}</div>`).join("");
+        ? Array.from({ length: rows }, (_, r) => `<div class="psys">${so.cs === true ? chordStaffSvg(si, true, r) : ""}${braced(Array.from({ length: nStaves(sec) }, (_, k) => staffSvg(si, k, true, r)).join(""), nStaves(sec))}</div>`).join("")
+        : so.cs !== true ? chordRow(sec) : Array.from({ length: rows }, (_, r) => `<div class="psys">${chordStaffSvg(si, true, r)}</div>`).join("");
       return `<section class="psec"><h2>${esc(sec.name)}${(sec.rep || 1) > 1 ? ` <span>×${sec.rep}</span>` : ""}${sh ? ` <span>— en ${esc(nmN(secTon(sec)))} ${mode}</span>` : ""}${tacet ? " <span>— silence (accords seuls)</span>" : ""}</h2>${body}</section>`;
     }).join("");
     return `<h1>${esc(so.name || "Morceau")}${part ? ` — ${esc(part)}` : ""}</h1><p class="psub">${part ? `Partie : ${esc(part)} · ` : ""}Tonalité : ${esc(nmN(S.tonic))} ${mode} · ${esc(so.sig)} · ♩ = ${so.bpm}</p>${secs}<p class="pfoot">Atelier modal</p>`;
@@ -508,7 +515,7 @@ function themeInner(si, was) {
       ${nst > 1 ? `<button class="chip sm" data-act="mel-delst" data-si="${si}" data-v="${k}">Supprimer</button>` : ""}</div>`;
   }).join("");
   const nrows = Math.ceil(sec.bars.length / perRow());                 // système par système : toutes les portées de la ligne r, puis ses accords
-  const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === false ? "" : `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>`}${Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join("")}</div>`).join("")}</div>`;
+  const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === true ? `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>` : ""}${braced(Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join(""), nst)}</div>`).join("")}</div>`;
   const open = was === null || was === undefined ? (!has && !ed) : was;
   return `<div class="tr"><b>Thème</b>
       <span class="muted" style="flex:1">${has ? nn + " note" + (nn > 1 ? "s" : "") : "mélodie à ajouter"}</span>
@@ -551,7 +558,7 @@ renderSong = function () {
   if (first && !$("zoomcard")) {
     const z = document.createElement("div"); z.className = "card"; z.id = "zoomcard";
     z.innerHTML = `<div class="tr"><span class="muted">Zoom des sections</span><button class="btn sm sec" data-act="mel-zoom" data-v="-1" ${zi === 0 ? "disabled" : ""}>− Dézoomer</button><b>${Math.round(zoomObj().z * 100)} %</b><button class="btn sm sec" data-act="mel-zoom" data-v="1" ${zi === ZOOMS.length - 1 ? "disabled" : ""}>Zoomer +</button></div>
-     <div class="tr" style="margin-top:8px"><button class="btn sm" data-act="mel-pdf">📄 Enregistrer en PDF / Imprimer</button><button class="chip sm ${S.song.cs === false ? "" : "on2"}" data-act="mel-cs">Portée d’accords</button></div>
+     <div class="tr" style="margin-top:8px"><button class="btn sm" data-act="mel-pdf">📄 Enregistrer en PDF / Imprimer</button><button class="chip sm ${S.song.cs === true ? "on2" : ""}" data-act="mel-cs">Portée d’accords</button></div>
      <div class="tr" id="partbox" style="margin-top:8px">${partHtml()}</div>
      <datalist id="ins-list">${INS_PRESETS.map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist>`;
     first.closest(".card").before(z);
@@ -572,7 +579,7 @@ document.addEventListener("click", ev => {
   if (Date.now() - lastTouchRm < 800) return;
   const act = t.dataset.act, sec = S.song.sections[ED.si >= 0 ? ED.si : +t.dataset.si], si = +t.dataset.si;
   if (act === "mel-pdf") { printScore(); return; }
-  if (act === "mel-cs") { if (S.song.cs === false) delete S.song.cs; else S.song.cs = false; persist(); render(); return; }
+  if (act === "mel-cs") { if (S.song.cs === true) delete S.song.cs; else S.song.cs = true; persist(); render(); return; }
   if (act === "mel-addrow") {
     const s2 = S.song.sections[si]; if (!s2) return;
     for (let i = 0; i < perRow() && s2.bars.length < 96; i++) s2.bars.push(null);
@@ -595,7 +602,8 @@ document.addEventListener("click", ev => {
     const s0 = S.song.sections[si]; if (!s0 || nStaves(s0) >= MAXST) return;
     const sel = $("addins" + si), ins = sel ? sel.value : "", c = clefForIns(ins), o = { ins };
     if (c !== "sol") o.clef = c;
-    (s0.st = s0.st || []).push(o); ED.si = si; ED.v = nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh(); return;
+    (s0.st = s0.st || []).push(o);
+    if (/^piano$/i.test(ins) && nStaves(s0) < MAXST) s0.st.push({ ins, clef: "fa" });      // le piano s'écrit en grande portée : Sol au-dessus, Fa en dessous ED.si = si; ED.v = nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh(); return;
   }
   if (act === "mel-delst") {
     const s0 = S.song.sections[si], k = +t.dataset.v; if (!s0 || !s0.st || k < 0) return;
@@ -918,15 +926,14 @@ async function songPdf(entry, part) {                   // entry = { song, tonic
     S.song = Object.assign(newSong(), JSON.parse(JSON.stringify(entry.song)));
     const tt = entry.tonic && TON.find(x => x.l === entry.tonic[0] && x.a === entry.tonic[1]); if (tt) { S.tonic = tt; S.dict = tt; }
     const so = S.song, mode = so.mode === "min" ? "mineur" : "majeur";
-    if (part) so.cs = true;                         // une partie séparée garde toujours le chiffrage des accords
     lay.push({ t: "h1", x: (so.name || "Morceau") + (part ? " — " + part : "") }, { t: "sub", x: `Tonalité : ${nmN(S.tonic)} ${mode} · ${so.sig} · ♩ = ${so.bpm}` });
     so.sections.forEach((sec, si) => {
       const sh = shiftOf(sec), rows = Math.ceil(sec.bars.length / 4);
       const ks = part ? partStaves(sec, part) : null, tacet = part && !ks.some(k => (vOf(sec, k).mel || []).length);
       lay.push({ t: "h2", x: `${sec.name}${(sec.rep || 1) > 1 ? " ×" + sec.rep : ""}${sh ? ` — en ${nmN(secTon(sec))} ${mode}` : ""}${tacet ? " — silence (accords seuls)" : ""}` });
-      if (part) for (let r = 0; r < rows; r++) lay.push({ t: "sys", svgs: [chordStaffSvg(si, true, r)].concat(ks.map(k => staffSvg(si, k, true, r))) });
-      else if (hasMel(sec)) for (let r = 0; r < rows; r++) lay.push({ t: "sys", svgs: (so.cs === false ? [] : [chordStaffSvg(si, true, r)]).concat(Array.from({ length: nStaves(sec) }, (_, k) => staffSvg(si, k, true, r))) });
-      else if (so.cs !== false) for (let r = 0; r < rows; r++) lay.push({ t: "sys", svgs: [chordStaffSvg(si, true, r)] });
+      if (part && ks.length) for (let r = 0; r < rows; r++) lay.push({ t: "sys", nb: so.cs === true ? 1 : 0, svgs: (so.cs === true ? [chordStaffSvg(si, true, r)] : []).concat(ks.map((k, i) => staffSvg(si, k, true, r, i === 0))) });
+      else if (!part && hasMel(sec)) for (let r = 0; r < rows; r++) lay.push({ t: "sys", nb: so.cs === true ? 1 : 0, svgs: (so.cs === true ? [chordStaffSvg(si, true, r)] : []).concat(Array.from({ length: nStaves(sec) }, (_, k) => staffSvg(si, k, true, r))) });
+      else if (!part && so.cs === true) for (let r = 0; r < rows; r++) lay.push({ t: "sys", svgs: [chordStaffSvg(si, true, r)] });
       else for (let r = 0; r < rows; r++) lay.push({ t: "grid", cells: Array.from({ length: 4 }, (_, k) => { const b = r * 4 + k; if (b >= sec.bars.length) return null; const c = sec.bars[b]; return { n: b + 1, x: c ? cName(spell(secTon(sec), c.d, c.s), c.q) : "" }; }) });
     });
   } finally { S.song = keep[0]; S.tonic = keep[1]; S.dict = keep[2]; [LINE, INK, GOLD, CHORD] = old; }
@@ -946,7 +953,12 @@ async function songPdf(entry, part) {                   // entry = { song, tonic
     } else {
       const imgs = await Promise.all(it.svgs.map(svgImage)), sc = Math.min(CW / imgs[0].w, 2.2), tot = imgs.reduce((a, i) => a + i.h * sc, 0) + 20;
       room(tot);
+      const y00 = y, nb = it.nb || 0, ns = imgs.length - nb;
       imgs.forEach(i => { cx.drawImage(i.im, M, y, i.w * sc, i.h * sc); y += i.h * sc; });
+      if (ns > 1) {                                                              // accolade entre les portées du système
+        const u = imgs[nb].h * sc / ROWH, top = y00 + imgs.slice(0, nb).reduce((a, i) => a + i.h * sc, 0) + 40 * u, bot = y - imgs[imgs.length - 1].h * sc + 72 * u;
+        cx.save(); cx.strokeStyle = "#000"; cx.lineWidth = 3; cx.stroke(new Path2D(bracePath(M - 24, top, 20, bot - top))); cx.beginPath(); cx.moveTo(M - 4, top); cx.lineTo(M - 4, bot); cx.lineWidth = 2.5; cx.stroke(); cx.restore();
+      }
       y += 20;
     }
   }
