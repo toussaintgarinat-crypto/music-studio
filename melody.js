@@ -84,9 +84,14 @@ const BW = 132, ROWH = 108, CHH = 64;
 /* accolade reliant les portées d'un même système (partition d'orchestre / grande portée) */
 const bracePath = (x, y, w, h) => { const X = a => x + w * a / 10, Y = b => y + h * b / 100;
   return `M${X(10)} ${Y(0)}C${X(4)} ${Y(0)} ${X(5)} ${Y(18)} ${X(5)} ${Y(30)}C${X(5)} ${Y(42)} ${X(3)} ${Y(46)} ${X(0)} ${Y(50)}C${X(3)} ${Y(54)} ${X(5)} ${Y(58)} ${X(5)} ${Y(70)}C${X(5)} ${Y(82)} ${X(4)} ${Y(100)} ${X(10)} ${Y(100)}`; };
-function braced(inner, n) {
-  if (n < 2) return inner;
-  const H = n * ROWH, t = 40 / H * 100, b = ((n - 1) * ROWH + 72) / H * 100;
+/* les accords s'écrivent au-dessus d'UNE seule portée (au choix : S.song.ck, 0 = la première, -1 = aucune) ; les autres sont rognées en haut pour gagner de la place */
+const CROP = 18;
+const ckOf = sec => { const c = S.song.ck === undefined ? 0 : S.song.ck; return c < 0 ? -1 : Math.min(c, nStaves(sec) - 1); };
+const namesOn = (si, k, top) => S.song.cs !== true && (top !== undefined ? top : ckOf(S.song.sections[si]) === (k || 0));
+const cropOf = (si, k, top) => namesOn(si, k, top) ? 0 : CROP;
+function braced(inner, crops) {
+  const n = crops.length; if (n < 2) return inner;
+  const hs = crops.map(c => ROWH - c), H = hs.reduce((a, b) => a + b, 0), t = (40 - crops[0]) / H * 100, b = (H - hs[n - 1] + 72 - crops[n - 1]) / H * 100;
   return `<div style="position:relative;padding-left:15px"><svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;left:0;top:${t}%;height:${b - t}%;width:13px;overflow:visible"><path d="${bracePath(0, 0, 10, 100)}" fill="none" stroke="${INK}" stroke-width="1.8" vector-effect="non-scaling-stroke"/><path d="M9.6 0V100" stroke="${INK}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>${inner}</div>`;
 }
 let LINE = "#8b98a5", INK = "#e8eef4", GOLD = "#f5b13d", CHORD = "#cdd8ff";          // couleurs de la portée (clair sur fond sombre ; inversées à l'impression)
@@ -244,6 +249,7 @@ function staffSvg(si, k, print, rowSel, top) {
   const notes = toAbs(v).filter(x => x.a < total).sort((x, y) => x.a - y.a);
   const cov = new Array(total).fill(false);
   notes.forEach(x => { for (let i = x.a; i < Math.min(total, x.a + x.n); i++) cov[i] = true; });
+  const showNames = namesOn(si, k, top);                  // (k est masqué plus bas par l'indice de mesure)
   let g = "";
   const R0 = rowSel === undefined ? 0 : rowSel, RN = rowSel === undefined ? rows : 1, inSel = a => rowSel === undefined || rowOf(a) === rowSel, ry = a => (rowOf(a) - R0) * ROWH;
   for (let r = R0; r < R0 + RN; r++) {
@@ -257,7 +263,7 @@ function staffSvg(si, k, print, rowSel, top) {
       const b = r * PER + k; if (b >= nb) break;
       const x0 = X0 + k * BW, c = sec.bars[b];
       g += `<line x1="${x0 + BW}" x2="${x0 + BW}" y1="${y0 + 40}" y2="${y0 + 72}" stroke="${LINE}" stroke-width="${b === nb - 1 ? 2.5 : 1.2}"/>`;
-      if (c && S.song.cs !== true && (top === undefined ? !k : top)) g += `<text x="${x0 + 4}" y="${y0 + 15}" font-size="12" font-weight="700" fill="${CHORD}">${esc(cName(spell(t, c.d, c.s), c.q))}</text>`;
+      if (c && showNames) g += `<text x="${x0 + 4}" y="${y0 + 15}" font-size="12" font-weight="700" fill="${CHORD}">${esc(cName(spell(t, c.d, c.s), c.q))}</text>`;
       g += `<text x="${x0 + 3}" y="${y0 + 30}" font-size="8" fill="${LINE}">${b + 1}</text>`;
     }
   }
@@ -291,7 +297,8 @@ function staffSvg(si, k, print, rowSel, top) {
     const row = rowOf(a); if (!inSel(a)) continue;
     g += `<rect x="${xAt(a)}" y="${(row - R0) * ROWH}" width="${BW / ppb}" height="${ROWH}" fill="transparent" data-act="mel-pos" data-si="${si}" data-v="${k || 0}" data-pos="${a}" style="cursor:pointer"/>`;
   }
-  return `<svg viewBox="0 0 ${W} ${RN * ROWH}" style="width:${!print && zoomObj().z > 1 ? zoomObj().z * 100 : 100}%;height:auto;display:block" role="img" aria-label="Portée ${(k || 0) + 1} du thème, clé de ${CLEFS[clef].n}">${g}</svg>`;
+  const crop = cropOf(si, k, top);
+  return `<svg viewBox="0 ${crop} ${W} ${RN * ROWH - crop}" style="width:${!print && zoomObj().z > 1 ? zoomObj().z * 100 : 100}%;height:auto;display:block" role="img" aria-label="Portée ${(k || 0) + 1} du thème, clé de ${CLEFS[clef].n}">${g}</svg>`;
 }
 /* portée d'accords façon recueil de jazz : symbole, une barre oblique par temps, « % » quand l'accord se répète */
 function chordStaffSvg(si, print, rowSel) {
@@ -339,9 +346,9 @@ function printHtml(part) {
       const rows = Math.ceil(sec.bars.length / 4), ks = part ? partStaves(sec, part) : null;
       const tacet = part && !ks.some(k => (vOf(sec, k).mel || []).length);
       const body = part
-        ? (ks.length ? Array.from({ length: rows }, (_, r) => `<div class="psys">${so.cs === true ? chordStaffSvg(si, true, r) : ""}${braced(ks.map((k, i) => staffSvg(si, k, true, r, i === 0)).join(""), ks.length)}</div>`).join("") : chordRow(sec))
+        ? (ks.length ? Array.from({ length: rows }, (_, r) => `<div class="psys">${so.cs === true ? chordStaffSvg(si, true, r) : ""}${braced(ks.map((k, i) => staffSvg(si, k, true, r, i === 0)).join(""), ks.map((k, i) => cropOf(si, k, i === 0)))}</div>`).join("") : chordRow(sec))
         : hasMel(sec)
-        ? Array.from({ length: rows }, (_, r) => `<div class="psys">${so.cs === true ? chordStaffSvg(si, true, r) : ""}${braced(Array.from({ length: nStaves(sec) }, (_, k) => staffSvg(si, k, true, r)).join(""), nStaves(sec))}</div>`).join("")
+        ? Array.from({ length: rows }, (_, r) => `<div class="psys">${so.cs === true ? chordStaffSvg(si, true, r) : ""}${braced(Array.from({ length: nStaves(sec) }, (_, k) => staffSvg(si, k, true, r)).join(""), Array.from({ length: nStaves(sec) }, (_, k) => cropOf(si, k)))}</div>`).join("")
         : so.cs !== true ? chordRow(sec) : Array.from({ length: rows }, (_, r) => `<div class="psys">${chordStaffSvg(si, true, r)}</div>`).join("");
       return `<section class="psec"><h2>${esc(sec.name)}${(sec.rep || 1) > 1 ? ` <span>×${sec.rep}</span>` : ""}${sh ? ` <span>— en ${esc(nmN(secTon(sec)))} ${mode}</span>` : ""}${tacet ? " <span>— silence (accords seuls)</span>" : ""}</h2>${body}</section>`;
     }).join("");
@@ -515,7 +522,7 @@ function themeInner(si, was) {
       ${nst > 1 ? `<button class="chip sm" data-act="mel-delst" data-si="${si}" data-v="${k}">Supprimer</button>` : ""}</div>`;
   }).join("");
   const nrows = Math.ceil(sec.bars.length / perRow());                 // système par système : toutes les portées de la ligne r, puis ses accords
-  const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === true ? `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>` : ""}${braced(Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join(""), nst)}</div>`).join("")}</div>`;
+  const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === true ? `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>` : ""}${braced(Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join(""), Array.from({ length: nst }, (_, k) => cropOf(si, k)))}</div>`).join("")}</div>`;
   const open = was === null || was === undefined ? (!has && !ed) : was;
   return `<div class="tr"><b>Thème</b>
       <span class="muted" style="flex:1">${has ? nn + " note" + (nn > 1 ? "s" : "") : "mélodie à ajouter"}</span>
@@ -543,6 +550,15 @@ function refresh() {
   });
 }
 
+function ckHtml() {
+  const n = Math.max(...S.song.sections.map(nStaves)), cur = S.song.ck === undefined ? 0 : S.song.ck, sec = S.song.sections[0];
+  if (S.song.cs === true) return "";
+  return `<label class="muted">Accords écrits sur : <select data-act="mel-ck" aria-label="Portée qui porte les accords">${Array.from({ length: n }, (_, k) => `<option value="${k}" ${cur === k ? "selected" : ""}>Portée ${k + 1}${sec && k < nStaves(sec) ? " · " + esc(insName(sec, k)) : ""}</option>`).join("")}<option value="-1" ${cur < 0 ? "selected" : ""}>Aucune</option></select></label>`;
+}
+document.addEventListener("change", ev => {
+  const t = ev.target; if (!t.dataset || t.dataset.act !== "mel-ck") return;
+  const v = +t.value; if (v === 0) delete S.song.ck; else S.song.ck = v; persist(); render();
+});
 const _renderSong = renderSong;
 renderSong = function () {
   _renderSong();
@@ -558,7 +574,7 @@ renderSong = function () {
   if (first && !$("zoomcard")) {
     const z = document.createElement("div"); z.className = "card"; z.id = "zoomcard";
     z.innerHTML = `<div class="tr"><span class="muted">Zoom des sections</span><button class="btn sm sec" data-act="mel-zoom" data-v="-1" ${zi === 0 ? "disabled" : ""}>− Dézoomer</button><b>${Math.round(zoomObj().z * 100)} %</b><button class="btn sm sec" data-act="mel-zoom" data-v="1" ${zi === ZOOMS.length - 1 ? "disabled" : ""}>Zoomer +</button></div>
-     <div class="tr" style="margin-top:8px"><button class="btn sm" data-act="mel-pdf">📄 Enregistrer en PDF / Imprimer</button><button class="chip sm ${S.song.cs === true ? "on2" : ""}" data-act="mel-cs">Portée d’accords</button></div>
+     <div class="tr" style="margin-top:8px"><button class="btn sm" data-act="mel-pdf">📄 Enregistrer en PDF / Imprimer</button><button class="chip sm ${S.song.cs === true ? "on2" : ""}" data-act="mel-cs">Portée d’accords</button>${ckHtml()}</div>
      <div class="tr" id="partbox" style="margin-top:8px">${partHtml()}</div>
      <datalist id="ins-list">${INS_PRESETS.map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist>`;
     first.closest(".card").before(z);
@@ -931,8 +947,8 @@ async function songPdf(entry, part) {                   // entry = { song, tonic
       const sh = shiftOf(sec), rows = Math.ceil(sec.bars.length / 4);
       const ks = part ? partStaves(sec, part) : null, tacet = part && !ks.some(k => (vOf(sec, k).mel || []).length);
       lay.push({ t: "h2", x: `${sec.name}${(sec.rep || 1) > 1 ? " ×" + sec.rep : ""}${sh ? ` — en ${nmN(secTon(sec))} ${mode}` : ""}${tacet ? " — silence (accords seuls)" : ""}` });
-      if (part && ks.length) for (let r = 0; r < rows; r++) lay.push({ t: "sys", nb: so.cs === true ? 1 : 0, svgs: (so.cs === true ? [chordStaffSvg(si, true, r)] : []).concat(ks.map((k, i) => staffSvg(si, k, true, r, i === 0))) });
-      else if (!part && hasMel(sec)) for (let r = 0; r < rows; r++) lay.push({ t: "sys", nb: so.cs === true ? 1 : 0, svgs: (so.cs === true ? [chordStaffSvg(si, true, r)] : []).concat(Array.from({ length: nStaves(sec) }, (_, k) => staffSvg(si, k, true, r))) });
+      if (part && ks.length) for (let r = 0; r < rows; r++) lay.push({ t: "sys", nb: so.cs === true ? 1 : 0, crops: ks.map((k, i) => cropOf(si, k, i === 0)), svgs: (so.cs === true ? [chordStaffSvg(si, true, r)] : []).concat(ks.map((k, i) => staffSvg(si, k, true, r, i === 0))) });
+      else if (!part && hasMel(sec)) for (let r = 0; r < rows; r++) lay.push({ t: "sys", nb: so.cs === true ? 1 : 0, crops: Array.from({ length: nStaves(sec) }, (_, k) => cropOf(si, k)), svgs: (so.cs === true ? [chordStaffSvg(si, true, r)] : []).concat(Array.from({ length: nStaves(sec) }, (_, k) => staffSvg(si, k, true, r))) });
       else if (!part && so.cs === true) for (let r = 0; r < rows; r++) lay.push({ t: "sys", svgs: [chordStaffSvg(si, true, r)] });
       else for (let r = 0; r < rows; r++) lay.push({ t: "grid", cells: Array.from({ length: 4 }, (_, k) => { const b = r * 4 + k; if (b >= sec.bars.length) return null; const c = sec.bars[b]; return { n: b + 1, x: c ? cName(spell(secTon(sec), c.d, c.s), c.q) : "" }; }) });
     });
@@ -953,10 +969,10 @@ async function songPdf(entry, part) {                   // entry = { song, tonic
     } else {
       const imgs = await Promise.all(it.svgs.map(svgImage)), sc = Math.min(CW / imgs[0].w, 2.2), tot = imgs.reduce((a, i) => a + i.h * sc, 0) + 20;
       room(tot);
-      const y00 = y, nb = it.nb || 0, ns = imgs.length - nb;
+      const y00 = y, nb = it.nb || 0, cr = it.crops || [], ns = cr.length;
       imgs.forEach(i => { cx.drawImage(i.im, M, y, i.w * sc, i.h * sc); y += i.h * sc; });
       if (ns > 1) {                                                              // accolade entre les portées du système
-        const u = imgs[nb].h * sc / ROWH, top = y00 + imgs.slice(0, nb).reduce((a, i) => a + i.h * sc, 0) + 40 * u, bot = y - imgs[imgs.length - 1].h * sc + 72 * u;
+        const u0 = imgs[nb].h * sc / (ROWH - cr[0]), ul = imgs[imgs.length - 1].h * sc / (ROWH - cr[ns - 1]), top = y00 + imgs.slice(0, nb).reduce((a, i) => a + i.h * sc, 0) + (40 - cr[0]) * u0, bot = y - imgs[imgs.length - 1].h * sc + (72 - cr[ns - 1]) * ul;
         cx.save(); cx.strokeStyle = "#000"; cx.lineWidth = 3; cx.stroke(new Path2D(bracePath(M - 24, top, 20, bot - top))); cx.beginPath(); cx.moveTo(M - 4, top); cx.lineTo(M - 4, bot); cx.lineWidth = 2.5; cx.stroke(); cx.restore();
       }
       y += 20;
