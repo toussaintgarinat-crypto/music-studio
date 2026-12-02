@@ -76,7 +76,8 @@ function setZoom(n) { zi = Math.max(0, Math.min(ZOOMS.length - 1, n)); try { loc
    une note posée remplace ce qui occupait sa durée, puis le curseur avance. */
 const ED = { si: -1, v: 0, grew: false, stack: false, pos: 0, dur: 2, acc: "auto", base: 60, click: "note", stAcc: "", collapsed: false, fp: null,
   mode: "both", stOpen: false, keysOpen: false, capture: null, addIns: "Basse", addFill: true, fillRole: 0, fillLen: "beat", fillAll: false, msg: "" };
-const K_KB = "atelier-modal-kbpos";
+const K_KB = "atelier-modal-kbpos", K_VIEW = "atelier-modal-view";
+let GRIDONLY = false; try { GRIDONLY = localStorage.getItem(K_VIEW) === "grid"; } catch (x) { }       // « grille seule » : on masque les portées, il reste la grille d'accords
 try { const v = JSON.parse(localStorage.getItem(K_KB)); if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) ED.fp = v; } catch (x) { }
 const DURS = [[1, "Croche"], [2, "Noire"], [3, "Noire ·"], [4, "Blanche"], [6, "Blanche ·"], [8, "Ronde"]], GLY = [8, 6, 4, 3, 2, 1];
 const SHARP_POS = [8, 5, 9, 6, 3, 7, 4], FLAT_POS = [4, 7, 3, 6, 2, 5, 1];       // position des altérations à la clé (0 = ligne du bas)
@@ -537,7 +538,7 @@ function placeFloat(el) {
   else { el.style.left = Math.max(0, (innerWidth - el.offsetWidth) / 2) + "px"; el.style.top = "auto"; el.style.bottom = "8px"; }
 }
 function syncFloat() {
-  const show = ED.si >= 0 && S.tab === "song" && S.song.sections[ED.si];
+  const show = ED.si >= 0 && S.tab === "song" && S.song.sections[ED.si] && !GRIDONLY;
   const el = $("mel-float");
   document.body.classList.toggle("mel-ed-open", !!show && !ED.collapsed && !ED.fp);
   if (!show) { if (el) el.remove(); return; }
@@ -682,12 +683,13 @@ renderSong = function () {
   if (first && !$("zoomcard")) {
     const z = document.createElement("div"); z.className = "card"; z.id = "zoomcard";
     z.innerHTML = `<div class="tr"><span class="muted">Zoom des sections</span><button class="btn sm sec" data-act="mel-zoom" data-v="-1" ${zi === 0 ? "disabled" : ""}>− Dézoomer</button><b>${Math.round(zoomObj().z * 100)} %</b><button class="btn sm sec" data-act="mel-zoom" data-v="1" ${zi === ZOOMS.length - 1 ? "disabled" : ""}>Zoomer +</button></div>
-     <div class="tr" style="margin-top:8px"><button class="btn sm" data-act="mel-pdf">📄 Enregistrer en PDF / Imprimer</button><button class="chip sm ${S.song.cs === true ? "on2" : ""}" data-act="mel-cs">Portée d’accords</button>${ckHtml()}</div>
+     <div class="tr" style="margin-top:8px"><button class="btn sm" data-act="mel-pdf">📄 Enregistrer en PDF / Imprimer</button><button class="chip sm ${GRIDONLY ? "on2" : ""}" data-act="mel-gridonly" title="N’afficher que la grille d’accords du morceau, sans les portées">▦ Grille seule</button><button class="chip sm ${S.song.cs === true ? "on2" : ""}" data-act="mel-cs">Portée d’accords</button>${ckHtml()}</div>
      <div class="tr" id="partbox" style="margin-top:8px">${partHtml()}</div>
      <datalist id="ins-list">${INS_PRESETS.map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist>`;
     first.closest(".card").before(z);
   }
-  const pn = $("panel"); if (pn) { pn.style.setProperty("--cols", zoomObj().c); pn.style.setProperty("--z", zoomObj().z); }
+  const pn = $("panel"); if (pn) pn.classList.toggle("gridonly", GRIDONLY);
+  if (pn) { pn.style.setProperty("--cols", zoomObj().c); pn.style.setProperty("--z", zoomObj().z); }
   const hdr = document.querySelector('#panel [data-act="splay"]');
   if (hdr && !$("mel-voice") && S.song.sections.some(hasMel)) {
     const b = document.createElement("button");
@@ -704,6 +706,7 @@ document.addEventListener("click", ev => {
   const act = t.dataset.act, sec = S.song.sections[ED.si >= 0 ? ED.si : +t.dataset.si], si = +t.dataset.si;
   if (act === "mel-opt" || act === "mel-clef") return;                 // simples réglages : traités à l'événement « change » (sans reconstruire la page sous le menu ouvert)
   if (act === "mel-pdf") { printScore(); return; }
+  if (act === "mel-gridonly") { GRIDONLY = !GRIDONLY; try { localStorage.setItem(K_VIEW, GRIDONLY ? "grid" : "all"); } catch (x) { } if (GRIDONLY) ED.si = -1; render(); return; }
   if (act === "mel-cs") { if (S.song.cs === true) delete S.song.cs; else S.song.cs = true; persist(); render(); return; }
   if (act === "mel-addrow") {
     const s2 = S.song.sections[si]; if (!s2) return;
