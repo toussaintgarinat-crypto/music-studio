@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0f1419">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<title>Pourquoi Atelier modal ?</title>
+<title>Pourquoi Music studio ?</title>
 <style>
 :root{--bg:#0f1419;--sf:#18202a;--bd:#2c3947;--tx:#e8eef4;--mu:#93a1b0;--ac:#7aa2ff;--root:#f5b13d}
 *{box-sizing:border-box}
@@ -27,13 +27,19 @@ footer{margin-top:30px;color:var(--mu);font-size:14px}
 <body>
 <main>
 <a class="back" href="index.html">← Retour à l'application</a>
-<h1>Pourquoi Atelier modal ?</h1>
-<p class="lead">Un atelier de solfège et d'improvisation pour piano et guitare, qui se range dans ta poche, marche sans internet et garde tes morceaux chez toi.</p>
+<h1>Pourquoi Music studio ?</h1>
+<p class="lead">Tu écris ou colles un texte, et il devient un morceau : une partition jouable, exportable en PDF et partageable. Le tout dans un atelier de solfège et d'improvisation qui marche sans internet et garde tes morceaux chez toi.</p>
 <a class="cta" href="index.html">Ouvrir l'application</a>
 
 <div class="grid">
+<section class="card"><h2><span>📖</span>Du texte au morceau</h2>
+<p>Colle un texte (conte, scène, poème, chapitre) dans l'onglet Texte. Il est analysé phrase par phrase : lieux, émotions, tension, personnages. On en tire un storyboard musical (introduction, développement, paroxysme, résolution) avec modulations et leitmotifs, puis un morceau complet qui s'ouvre dans Morceaux, avec sa partition.</p></section>
+
+<section class="card"><h2><span>🧠</span>Analyse locale ou par IA</h2>
+<p>Par défaut, l'analyse se fait sur ton appareil avec des mots-clés, sans rien envoyer. Si tu veux plus de finesse, branche ta propre clé (Mistral, OpenAI, Anthropic ou un modèle local comme Ollama) : elle reste dans ton navigateur et le texte n'est envoyé qu'à ta demande.</p></section>
+
 <section class="card"><h2><span>🔒</span>Confidentialité</h2>
-<p>Tes morceaux, playlists et partitions restent sur ton appareil. Aucun compte, aucune publicité, aucun suivi. Seules deux fonctions optionnelles sortent de l'appareil, et seulement quand tu les lances : l'analyse d'une photo (avec ta propre clé d'API : OpenRouter, OpenAI, Google, OpenCode Go…) et la sauvegarde Google Drive (limitée aux fichiers créés par l'application).</p></section>
+<p>Tes morceaux, playlists et partitions restent sur ton appareil. Aucun compte, aucune publicité, aucun suivi. Seules trois fonctions optionnelles sortent de l'appareil, et seulement quand tu les lances : l'analyse de ton texte par une IA, l'analyse d'une photo (avec ta propre clé d'API : Mistral, OpenRouter, OpenAI, Google…) et la sauvegarde Google Drive (limitée aux fichiers créés par l'application).</p></section>
 
 <section class="card"><h2><span>✈️</span>Hors ligne</h2>
 <p>Une fois ouverte, l'application fonctionne sans connexion, son compris : les sons sont synthétisés directement dans l'appareil. Elle s'installe sur l'écran d'accueil du téléphone, de la tablette ou de l'ordinateur.</p></section>
@@ -54,9 +60,9 @@ footer{margin-top:30px;color:var(--mu);font-size:14px}
 <p>Montre un QR code ou envoie un lien : l'autre personne reçoit le morceau directement dans son application, sans compte ni fichier à échanger.</p></section>
 </div>
 
-<p>Et aussi : modes et gammes avec conseils d'improvisation, grilles d'accords à jouer en boucle, écriture de mélodies sur portée avec plusieurs voix, analyse d'une grille d'accords depuis une photo, et sauvegarde en ZIP.</p>
+<p>Et aussi : analyse de textes par mots-clés ou par IA, modes et gammes avec conseils d'improvisation, grilles d'accords à jouer en boucle, écriture de mélodies sur portée avec plusieurs voix, analyse d'une grille d'accords depuis une photo, et sauvegarde en ZIP.</p>
 
-<footer>Atelier modal — solfège &amp; improvisation. Logiciel libre sous licence <a href="https://www.gnu.org/licenses/agpl-3.0.html" style="color:var(--ac)">GNU AGPL v3</a> : <a href="https://github.com/toussaintgarinat-crypto/atelier-modal" style="color:var(--ac)">code source</a>. L'orchestre utilise le moteur d'<a href="https://github.com/canbmaj7/openstand" style="color:var(--ac)">OpenStand</a> et le synthétiseur <a href="https://github.com/spessasus/spessasynth_lib" style="color:var(--ac)">SpessaSynth</a>.</footer>
+<footer>Music studio — texte → morceau → partition. Logiciel libre sous licence <a href="https://www.gnu.org/licenses/agpl-3.0.html" style="color:var(--ac)">GNU AGPL v3</a> : <a href="https://github.com/toussaintgarinat-crypto/atelier-modal" style="color:var(--ac)">code source</a>. L'orchestre utilise le moteur d'<a href="https://github.com/canbmaj7/openstand" style="color:var(--ac)">OpenStand</a> et le synthétiseur <a href="https://github.com/spessasus/spessasynth_lib" style="color:var(--ac)">SpessaSynth</a>.</footer>
 </main>
 <script src="i18n-en.js"></script>
 <script src="i18n-es.js"></script>
