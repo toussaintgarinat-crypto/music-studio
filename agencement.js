@@ -28,7 +28,14 @@ function drawNav() {
     ? `<div class="subtabs">${GROUPS[openGrp][1].map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}">${t}</button>`).join("")}</div>`
     : "";
   nav.innerHTML = `<div class="grps">${head}</div>${sub}`;
+  alignSub();
 }
+/* le menu déroulé commence à la hauteur du bouton de son groupe (et non tout à gauche) */
+function alignSub() {
+  const nav = $("tabs"), sub = nav && nav.querySelector(".subtabs"), b = nav && nav.querySelector("button.grp.open"); if (!sub || !b) return;
+  sub.style.marginLeft = Math.max(0, b.getBoundingClientRect().left - nav.querySelector(".grps").getBoundingClientRect().left) + "px";
+}
+window.addEventListener("resize", alignSub);
 document.addEventListener("click", ev => {
   const g = ev.target.closest("[data-grp]");
   if (g) { const i = +g.dataset.grp; openGrp = openGrp === i ? -1 : i; drawNav(); return; }
@@ -39,6 +46,7 @@ const _renderTop = renderTop;
 renderTop = function () {
   _renderTop();
   drawNav();
+  saveUi();
   const top = $("top"); if (top) top.style.display = NO_TOP.includes(S.tab) ? "none" : "";
 };
 
@@ -78,7 +86,21 @@ render = function () { _render.apply(this, arguments); arrange(); };
 renderSong = function () { _renderSong.apply(this, arguments); arrange(); };
 renderPicker = function () { _renderPicker.apply(this, arguments); arrange(); };
 
+/* on retrouve l'onglet (et instrument / notation / mode) choisis après un rafraîchissement */
+const K_UI = "atelier-modal-ui";
+function saveUi() { try { localStorage.setItem(K_UI, JSON.stringify({ tab: S.tab, inst: S.inst, nota: S.nota, keyMode: S.keyMode })); } catch (e) { } }
+function loadUi() {
+  try {
+    const u = JSON.parse(localStorage.getItem(K_UI) || "null"); if (!u) return;
+    if (GROUPS.some(([, t]) => t.some(([k]) => k === u.tab))) S.tab = u.tab;
+    if (["piano", "guitar", "duo"].includes(u.inst) || typeof u.inst === "string") S.inst = u.inst;
+    if (typeof u.nota === "string") S.nota = u.nota;
+    if (u.keyMode === "maj" || u.keyMode === "min") S.keyMode = u.keyMode;
+  } catch (e) { }
+}
 if (window.__lang === "es") FR.D = "Re";      // « Re » (sans accent) en espagnol
 if (window.__lang === "en") S.nota = "en";   // notes C D E par défaut en anglais
+loadUi();
+window.addEventListener("load", () => { if (S.tab === "texte") render(); });     // texte.js (module) se charge après : on redessine son onglet
 if (typeof renderTop === "function") { try { render(); } catch (e) { /* premier rendu déjà fait par app.js */ } }
 })();

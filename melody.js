@@ -522,7 +522,7 @@ function themeInner(si, was) {
       ${nst > 1 ? `<button class="chip sm" data-act="mel-delst" data-si="${si}" data-v="${k}">Supprimer</button>` : ""}</div>`;
   }).join("");
   const nrows = Math.ceil(sec.bars.length / perRow());                 // système par système : toutes les portées de la ligne r, puis ses accords
-  const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === true ? `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>` : ""}${braced(Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join(""), Array.from({ length: nst }, (_, k) => cropOf(si, k)))}</div>`).join("")}</div>`;
+  const staves = ctl + `<div style="overflow-x:auto">${Array.from({ length: nrows }, (_, r) => `<div style="margin-top:${r ? 10 : 6}px">${S.song.cs === true ? `<div style="margin-bottom:2px">${chordStaffSvg(si, false, r)}</div>` : ""}${braced(Array.from({ length: nst }, (_, k) => staffSvg(si, k, false, r)).join(""), Array.from({ length: nst }, (_, k) => cropOf(si, k)))}</div>`).join("")}</div>${nst < MAXST ? `<div class="tr" style="margin:8px 0 0"><select id="addins${si}" aria-label="Instrument de la nouvelle portée">${INS_PRESETS.filter(n => n !== "Thème").map(n => `<option>${esc(n)}</option>`).join("")}</select><button class="btn sm" data-act="mel-addst" data-si="${si}">+ Ajouter une portée</button></div>` : ""}`;
   const open = was === null || was === undefined ? (!has && !ed) : was;
   return `<div class="tr"><b>Thème</b>
       <span class="muted" style="flex:1">${has ? nn + " note" + (nn > 1 ? "s" : "") : "mélodie à ajouter"}</span>
@@ -532,7 +532,7 @@ function themeInner(si, was) {
      <div class="tr" style="margin-top:6px"><button class="btn sm sec" data-act="mel-addrow" data-si="${si}">+ 2 mesures</button>
       <button class="btn sm sec" data-act="delbar" data-si="${si}" title="Retire la dernière mesure">− mesure</button><span class="muted">${sec.bars.length} mesures</span></div>
      ${cutHtml(si, sec)}
-     <div class="tr" style="margin-top:6px">${nst < MAXST ? `<select id="addins${si}" aria-label="Instrument de la nouvelle portée">${INS_PRESETS.filter(n => n !== "Thème").map(n => `<option>${esc(n)}</option>`).join("")}</select><button class="btn sm sec" data-act="mel-addst" data-si="${si}">+ Ajouter une portée</button>` : ""}
+     <div class="tr" style="margin-top:6px">
       <span class="muted">Clic droit (ou appui long) sur une note : la retirer.</span></div>
      ${ed ? propsHtml(si) : ""}
      <details ${open ? "open" : ""}><summary>Écrire le thème en texte (portée 1)</summary>
@@ -619,7 +619,10 @@ document.addEventListener("click", ev => {
     const sel = $("addins" + si), ins = sel ? sel.value : "", c = clefForIns(ins), o = { ins };
     if (c !== "sol") o.clef = c;
     (s0.st = s0.st || []).push(o);
-    if (/^piano$/i.test(ins) && nStaves(s0) < MAXST) s0.st.push({ ins, clef: "fa" });      // le piano s'écrit en grande portée : Sol au-dessus, Fa en dessous ED.si = si; ED.v = nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh(); return;
+    if (/^piano$/i.test(ins) && nStaves(s0) < MAXST) s0.st.push({ ins, clef: "fa" });      // le piano s'écrit en grande portée : Sol au-dessus, Fa en dessous
+    ED.si = si; ED.v = nStaves(s0) - 1; ED.pos = 0; ED.collapsed = false; ED.base = CLEFS[c].base; persist(); refresh();
+    const nb = document.querySelector(`.themecard[data-si="${si}"] [data-act="mel-st"][data-v="${ED.v}"]`); if (nb && nb.scrollIntoView) nb.scrollIntoView({ block: "nearest" });
+    return;
   }
   if (act === "mel-delst") {
     const s0 = S.song.sections[si], k = +t.dataset.v; if (!s0 || !s0.st || k < 0) return;
